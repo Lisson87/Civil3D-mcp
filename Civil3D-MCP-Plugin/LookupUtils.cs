@@ -20,7 +20,13 @@ public static class LookupUtils
       return layerTable[layerName];
     }
 
-    return database.Clayer;
+    // Create the requested layer instead of silently falling back to the current
+    // layer; otherwise a caller asking for layer "0" draws on whatever is current.
+    layerTable.UpgradeOpen();
+    var layerRecord = new LayerTableRecord { Name = layerName };
+    var layerId = layerTable.Add(layerRecord);
+    transaction.AddNewlyCreatedDBObject(layerRecord, true);
+    return layerId;
   }
 
   public static ObjectId GetSiteId(CivilDocument civilDoc, Transaction transaction, string? siteName)

@@ -1,6 +1,13 @@
 export type ToolDomain =
   | "drawing"
   | "geometry"
+  | "entity"
+  | "layer"
+  | "hatch"
+  | "block"
+  | "selection"
+  | "edit"
+  | "audit"
   | "workflow"
   | "grading"
   | "point"

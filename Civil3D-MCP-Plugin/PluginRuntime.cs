@@ -35,6 +35,7 @@ public static class PluginRuntime
   private static readonly AsyncLocal<CancellationToken> CurrentRequestCancellation = new();
   private static readonly AsyncLocal<string?> CurrentExpectedDrawingIdentity = new();
   private const int MaxQueuedHostOperations = 64;
+  private const long StuckOperationThresholdMs = 120_000;
   private static int _queueDepth;
   private static int _activeOperations;
   private static string? _currentOperation;
@@ -218,6 +219,16 @@ public static class PluginRuntime
   {
     lock (Sync)
     {
+      if (_activeOperations > 0
+        && _currentOperationStartedAtUnixMs is long startedAt
+        && DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - startedAt > StuckOperationThresholdMs)
+      {
+        throw new JsonRpcDispatchException(
+          "CIVIL3D.HOST_BUSY",
+          $"A previous Civil 3D operation '{_currentOperation}' has been running for over {StuckOperationThresholdMs / 1000} seconds and appears stuck. " +
+          "Restart Civil 3D to clear it; new requests are rejected instead of queuing indefinitely.");
+      }
+
       if (_queueDepth >= MaxQueuedHostOperations)
       {
         throw new JsonRpcDispatchException(

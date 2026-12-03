@@ -212,6 +212,8 @@ const canonicalSurfaceInputShape = {
     "watershed_add",
     "contour_interval_set",
     "statistics_get",
+    "get_vertices",
+    "apply_tilt",
     "sample_elevations",
     "create_from_dem",
     "comparison_workflow",
@@ -231,7 +233,7 @@ const canonicalSurfaceInputShape = {
   majorInterval: z.number().optional(),
   baseSurface: z.string().optional(),
   comparisonSurface: z.string().optional(),
-  method: z.enum(["tin_volume", "average_end_area", "prismoidal"]).optional(),
+  method: z.enum(["tin_volume", "average_end_area", "prismoidal", "grid", "points", "transect"]).optional(),
   format: z.enum(["summary", "detailed"]).optional(),
   boundary: z.array(Point2DSchema).optional(),
   ranges: z.array(z.object({ min: z.number(), max: z.number() })).optional(),
@@ -387,6 +389,21 @@ const SurfaceContourIntervalSetArgsSchema = z.object({
 const SurfaceStatisticsGetArgsSchema = z.object({
   action: z.literal("statistics_get"),
   name: z.string(),
+});
+
+const SurfaceVerticesArgsSchema = z.object({
+  action: z.literal("get_vertices"),
+  name: z.string(),
+});
+
+const SurfaceTiltArgsSchema = z.object({
+  action: z.literal("apply_tilt"),
+  name: z.string(),
+  northWestDelta: z.number().optional(),
+  southEastDelta: z.number().optional(),
+  style: z.string().optional(),
+  layer: z.string().optional(),
+  description: z.string().optional(),
 });
 
 const SurfaceSampleElevationsArgsSchema = z.object({
@@ -758,6 +775,39 @@ export const SURFACE_DOMAIN_DEFINITION: DomainToolDefinition = {
         }),
       ),
     },
+    get_vertices: {
+      action: "get_vertices",
+      inputSchema: SurfaceVerticesArgsSchema,
+      responseSchema: GenericSurfaceResponseSchema,
+      capabilities: ["query", "inspect"],
+      requiresActiveDrawing: true,
+      safeForRetry: true,
+      pluginMethods: ["getSurfaceVertices"],
+      execute: async (args) => await withApplicationConnection(
+        async (appClient) => await appClient.sendCommand("getSurfaceVertices", {
+          name: args.name,
+        }),
+      ),
+    },
+    apply_tilt: {
+      action: "apply_tilt",
+      inputSchema: SurfaceTiltArgsSchema,
+      responseSchema: GenericSurfaceResponseSchema,
+      capabilities: ["edit", "create"],
+      requiresActiveDrawing: true,
+      safeForRetry: false,
+      pluginMethods: ["rebuildSurfaceWithTilt"],
+      execute: async (args) => await withApplicationConnection(
+        async (appClient) => await appClient.sendCommand("rebuildSurfaceWithTilt", {
+          name: args.name,
+          northWestDelta: args.northWestDelta ?? -1.0,
+          southEastDelta: args.southEastDelta ?? 1.0,
+          style: args.style,
+          layer: args.layer,
+          description: args.description,
+        }),
+      ),
+    },
     sample_elevations: {
       action: "sample_elevations",
       inputSchema: SurfaceSampleElevationsArgsSchema,
@@ -947,6 +997,8 @@ export const SURFACE_DOMAIN_DEFINITION: DomainToolDefinition = {
         "watershed_add",
         "contour_interval_set",
         "statistics_get",
+        "get_vertices",
+        "apply_tilt",
         "sample_elevations",
         "create_from_dem",
         "comparison_workflow",

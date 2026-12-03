@@ -198,6 +198,100 @@ public static class SurfaceCommands
     });
   }
 
+  public static Task<object?> GetSurfaceVerticesAsync(JsonObject? parameters)
+  {
+    var name = PluginRuntime.GetRequiredString(parameters, "name");
+
+    return CivilExecution.ReadAsync<object?>((doc, civilDoc, database, transaction) =>
+    {
+      var surface = CivilObjectUtils.FindSurfaceByName(civilDoc, transaction, name, OpenMode.ForRead);
+      if (surface is not TinSurface tinSurface)
+      {
+        throw new JsonRpcDispatchException("CIVIL3D.API_ERROR", $"Reading TIN vertices is only supported for TIN surfaces, got '{surface.GetType().Name}'.");
+      }
+
+      var vertexData = ReadTinVertices(tinSurface) ?? throw new JsonRpcDispatchException(
+        "CIVIL3D.API_ERROR",
+        $"Unable to read TIN vertices for surface '{name}'. The 'Vertices' collection was not found on this Civil 3D version.");
+
+      return new Dictionary<string, object?>
+      {
+        ["surfaceName"] = surface.Name,
+        ["vertexCount"] = vertexData.Count,
+        ["vertices"] = vertexData.Select(ToPointData).ToList(),
+        ["units"] = CivilObjectUtils.LinearUnits(database),
+      };
+    });
+  }
+
+  public static Task<object?> RebuildSurfaceWithTiltAsync(JsonObject? parameters)
+  {
+    var name = PluginRuntime.GetRequiredString(parameters, "name");
+    var nwDrop = PluginRuntime.GetOptionalDouble(parameters, "northWestDelta") ?? -1.0;
+    var seLift = PluginRuntime.GetOptionalDouble(parameters, "southEastDelta") ?? 1.0;
+    var style = PluginRuntime.GetOptionalString(parameters, "style");
+    var layer = PluginRuntime.GetOptionalString(parameters, "layer");
+    var description = PluginRuntime.GetOptionalString(parameters, "description");
+
+    return CivilExecution.WriteAsync<object?>((doc, civilDoc, database, transaction) =>
+    {
+      var existing = CivilObjectUtils.FindSurfaceByName(civilDoc, transaction, name, OpenMode.ForWrite);
+      if (existing is not TinSurface sourceTin)
+      {
+        throw new JsonRpcDispatchException("CIVIL3D.API_ERROR", $"Tilting is only supported for TIN surfaces, got '{existing.GetType().Name}'.");
+      }
+
+      // Read TIN vertices as (vertex object, Point3d location) pairs so we can modify elevations in place.
+      var vertexEntries = ReadTinVertexEntries(sourceTin) ?? throw new JsonRpcDispatchException(
+        "CIVIL3D.API_ERROR",
+        $"Unable to read TIN vertices for surface '{name}'. The 'Vertices' collection was not found on this Civil 3D version.");
+      if (vertexEntries.Count == 0)
+      {
+        throw new JsonRpcDispatchException("CIVIL3D.INVALID_INPUT", $"Surface '{name}' has no TIN vertices to tilt.");
+      }
+
+      var (nwX, nwY) = FindNorthWestCorner(vertexEntries.Select(e => e.Location).ToList());
+      var (seX, seY) = FindSouthEastCorner(vertexEntries.Select(e => e.Location).ToList());
+      var diagX = seX - nwX;
+      var diagY = seY - nwY;
+      var diagSq = diagX * diagX + diagY * diagY;
+      if (diagSq <= 1.0e-12)
+      {
+        throw new JsonRpcDispatchException("CIVIL3D.INVALID_INPUT", $"Surface '{name}' has degenerate extent; cannot determine the NW-SE diagonal.");
+      }
+
+      var tiltDelta = seLift - nwDrop;
+      var modifiedCount = 0;
+      foreach (var entry in vertexEntries)
+      {
+        var point = entry.Location;
+        var t = ((point.X - nwX) * diagX + (point.Y - nwY) * diagY) / diagSq;
+        if (t < 0.0) t = 0.0;
+        if (t > 1.0) t = 1.0;
+        var newZ = point.Z + nwDrop + tiltDelta * t;
+        var operation = CivilObjectUtils.InvokeMethod(sourceTin, "SetVertexElevation", entry.Vertex, newZ);
+        if (operation != null)
+        {
+          modifiedCount++;
+        }
+      }
+
+      if (!string.IsNullOrWhiteSpace(description)) sourceTin.Description = description;
+      RebuildSurfaceIfAvailable(sourceTin);
+
+      return new Dictionary<string, object?>
+      {
+        ["surfaceName"] = sourceTin.Name,
+        ["vertexCount"] = vertexEntries.Count,
+        ["modifiedVertices"] = modifiedCount,
+        ["rebuiltInPlace"] = true,
+        ["mode"] = "SetVertexElevation",
+        ["northWestDelta"] = nwDrop,
+        ["southEastDelta"] = seLift,
+      };
+    });
+  }
+
   public static Task<object?> AddSurfacePointsAsync(JsonObject? parameters)
   {
     var name = PluginRuntime.GetRequiredString(parameters, "name");
@@ -1010,6 +1104,137 @@ public static class SurfaceCommands
     surface is TinSurface tinSurface ? tinSurface.GetTinProperties().NumberOfTriangles : null;
 
   private static ObjectId CreateTinSurface(string name, ObjectId styleId) => TinSurface.Create(name, styleId);
+
+  private static List<Point3d>? ReadTinVertices(TinSurface tinSurface)
+  {
+    var entries = ReadTinVertexEntries(tinSurface);
+    return entries != null && entries.Count > 0 ? entries.Select(e => e.Location).ToList() : null;
+  }
+
+  private sealed record TinVertexEntry(object Vertex, Point3d Location);
+
+  private static List<TinVertexEntry>? ReadTinVertexEntries(TinSurface tinSurface)
+  {
+    // TinSurface exposes all TIN vertices via the 'Vertices' property (TinSurfaceVertexCollection).
+    // Each element is a TinSurfaceVertex with a 'Location' property of type Point3d.
+    try
+    {
+      var verticesCollection = CivilObjectUtils.GetPropertyValue<object>(tinSurface, "Vertices");
+      if (verticesCollection == null)
+      {
+        return null;
+      }
+
+      var result = new List<TinVertexEntry>();
+      if (verticesCollection is System.Collections.IEnumerable enumerable)
+      {
+        foreach (var item in enumerable)
+        {
+          if (item == null)
+          {
+            continue;
+          }
+          Point3d? location;
+          if (item is Point3d point)
+          {
+            location = point;
+          }
+          else
+          {
+            var loc = CivilObjectUtils.GetPropertyValue<Point3d?>(item, "Location");
+            location = loc;
+          }
+          if (location != null && location.HasValue)
+          {
+            result.Add(new TinVertexEntry(item, location.Value));
+          }
+        }
+        return result.Count > 0 ? result : null;
+      }
+    }
+    catch
+    {
+      // Fall through to null -> caller reports the unsupported-member error.
+    }
+
+    return null;
+  }
+
+  private static bool TryReplaceVerticesInPlace(TinSurface tinSurface, IReadOnlyList<Point3d> tilted)
+  {
+    // Legacy fallback path (not used by the tilt operation now). Kept for completeness.
+    try
+    {
+      var verticesCollection = CivilObjectUtils.GetPropertyValue<object>(tinSurface, "Vertices");
+      if (verticesCollection is System.Collections.IEnumerable enumerable)
+      {
+        var index = 0;
+        foreach (var item in enumerable)
+        {
+          if (item == null || index >= tilted.Count)
+          {
+            continue;
+          }
+          CivilObjectUtils.InvokeMethod(tinSurface, "SetVertexElevation", item, tilted[index].Z);
+          index++;
+        }
+        return true;
+      }
+    }
+    catch
+    {
+      return false;
+    }
+
+    return false;
+  }
+
+  private static (double X, double Y) FindNorthWestCorner(IReadOnlyList<Point3d> points)
+  {
+    var minDot = double.MaxValue;
+    double x = 0, y = 0;
+    foreach (var point in points)
+    {
+      // North-West = maximum Y, minimum X. Project onto the NW diagonal direction (^ up, < left).
+      // Approximate: pick the point with minimal (X - Y) which lies toward the top-left.
+      var key = point.X - point.Y;
+      if (key < minDot)
+      {
+        minDot = key;
+        x = point.X;
+        y = point.Y;
+      }
+    }
+    return (x, y);
+  }
+
+  private static (double X, double Y) FindSouthEastCorner(IReadOnlyList<Point3d> points)
+  {
+    var maxDot = double.MinValue;
+    double x = 0, y = 0;
+    foreach (var point in points)
+    {
+      // South-East = minimum Y, maximum X => maximize (X - Y).
+      var key = point.X - point.Y;
+      if (key > maxDot)
+      {
+        maxDot = key;
+        x = point.X;
+        y = point.Y;
+      }
+    }
+    return (x, y);
+  }
+
+  private static Dictionary<string, object?> ToPointData(Point3d point)
+  {
+    return new Dictionary<string, object?>
+    {
+      ["x"] = point.X,
+      ["y"] = point.Y,
+      ["z"] = point.Z,
+    };
+  }
 
   private static Point3dCollection ParseRequiredPoint3dArray(JsonObject? parameters, string name, string errorMessage)
   {

@@ -84,8 +84,10 @@ export function hasApprovalRisk(target: ApprovalTarget): boolean {
 }
 
 export async function getActiveDrawingFingerprint(): Promise<string> {
-  const drawingInfo = await withApplicationConnection((client) => client.sendCommand("getDrawingInfo", {}));
-  return createHash("sha256").update(stableJson(drawingInfo)).digest("hex");
+  // Use the lightweight identity command: getDrawingInfo runs inside the
+  // command context and can block the whole approval flow when the host is busy.
+  const drawingIdentity = await withApplicationConnection((client) => client.sendCommand("getDrawingIdentity", {}));
+  return createHash("sha256").update(stableJson(drawingIdentity)).digest("hex");
 }
 
 function isNoActiveDrawingError(error: unknown): boolean {

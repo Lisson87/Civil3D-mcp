@@ -59,7 +59,8 @@
     "@types/node": "^22.13.10",
     "rimraf": "^5.0.10",
     "typescript": "^5.8.2",
-    "vitest": "^4.1.0"
+    "vitest": "^4.1.0",
+    "zod-to-json-schema": "^3.25.2"
   },
   "overrides": {
     "tmp": "^0.2.7"

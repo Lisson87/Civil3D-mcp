@@ -34,13 +34,32 @@ public static class CivilExecution
           var database = doc.Database;
 
           using var documentLock = doc.LockDocument();
-          using var transaction = database.TransactionManager.StartTransaction();
+
+          var sharedBatch = BatchRegistry.Peek();
+          if (sharedBatch != null)
+          {
+            if (!string.Equals(sharedBatch.DocumentIdentity, activeDrawingIdentity, StringComparison.OrdinalIgnoreCase))
+            {
+              throw new JsonRpcDispatchException(
+                "CIVIL3D.CONFLICT",
+                "An open drawing batch belongs to a different drawing. Roll it back before switching drawings.");
+            }
+
+            BatchRegistry.EnsureUsable(sharedBatch);
+          }
+
+          using var ownedTransaction = sharedBatch == null ? database.TransactionManager.StartTransaction() : null;
+          var transaction = sharedBatch?.Transaction ?? ownedTransaction!;
 
           result = action(doc, civilDoc, database, transaction);
 
-          if (write)
+          if (sharedBatch != null)
           {
-            transaction.Commit();
+            BatchRegistry.RecordOperation();
+          }
+          else if (write)
+          {
+            ownedTransaction!.Commit();
           }
         }
         catch (Exception ex)

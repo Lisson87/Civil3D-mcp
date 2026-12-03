@@ -31,6 +31,13 @@ import { DETENTION_DOMAIN_DEFINITION } from "./domains/detentionDomain.js";
 import { SLOPE_ANALYSIS_DOMAIN_DEFINITION } from "./domains/slopeAnalysisDomain.js";
 import { COST_ESTIMATION_DOMAIN_DEFINITION } from "./domains/costEstimationDomain.js";
 import { GEOMETRY_DOMAIN_DEFINITION } from "./domains/geometryDomain.js";
+import { ENTITY_DOMAIN_DEFINITION } from "./domains/entityDomain.js";
+import { LAYER_DOMAIN_DEFINITION } from "./domains/layerDomain.js";
+import { HATCH_DOMAIN_DEFINITION } from "./domains/hatchDomain.js";
+import { SELECTION_DOMAIN_DEFINITION } from "./domains/selectionDomain.js";
+import { EDIT_DOMAIN_DEFINITION } from "./domains/editDomain.js";
+import { AUDIT_DOMAIN_DEFINITION } from "./domains/auditDomain.js";
+import { BLOCK_DOMAIN_DEFINITION } from "./domains/blockDomain.js";
 import { DRAWING_RUNTIME_DOMAIN_DEFINITION } from "./domains/drawingRuntimeDomain.js";
 import { COORDINATE_SYSTEM_DOMAIN_DEFINITION } from "./domains/coordinateSystemDomain.js";
 import { JOB_DOMAIN_DEFINITION } from "./domains/jobDomain.js";
@@ -64,6 +71,13 @@ export const MIGRATED_DOMAIN_DEFINITIONS = [
   SLOPE_ANALYSIS_DOMAIN_DEFINITION,
   COST_ESTIMATION_DOMAIN_DEFINITION,
   GEOMETRY_DOMAIN_DEFINITION,
+  ENTITY_DOMAIN_DEFINITION,
+  LAYER_DOMAIN_DEFINITION,
+  HATCH_DOMAIN_DEFINITION,
+  SELECTION_DOMAIN_DEFINITION,
+  EDIT_DOMAIN_DEFINITION,
+  AUDIT_DOMAIN_DEFINITION,
+  BLOCK_DOMAIN_DEFINITION,
   DRAWING_RUNTIME_DOMAIN_DEFINITION,
   COORDINATE_SYSTEM_DOMAIN_DEFINITION,
   JOB_DOMAIN_DEFINITION,

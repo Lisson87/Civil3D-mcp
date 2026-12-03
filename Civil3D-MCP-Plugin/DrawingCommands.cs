@@ -11,6 +11,8 @@ namespace Civil3DMcpPlugin;
 
 public static class DrawingCommands
 {
+  private const long OperationStuckThresholdMs = 120_000;
+
   public static Task<object?> GetCivil3DHealthAsync()
   {
     var status = PluginRuntime.GetStatus();
@@ -18,21 +20,36 @@ public static class DrawingCommands
     var process = System.Diagnostics.Process.GetCurrentProcess();
     var jobs = JobRegistry.GetStats();
 
+    var assembly = typeof(PluginEntry).Assembly;
+    string? pluginBuildUtc = null;
+    try
+    {
+      pluginBuildUtc = System.IO.File.GetLastWriteTimeUtc(assembly.Location).ToString("o");
+    }
+    catch
+    {
+      // Build timestamp is diagnostic only; ignore if the location is unavailable.
+    }
+
+    var currentOperationDurationMs = status.CurrentOperationStartedAtUnixMs is long startedAt
+      ? Math.Max(0, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - startedAt)
+      : (long?)null;
+
     object response = new Dictionary<string, object?>
     {
       ["connected"] = true,
       ["civil3dVersion"] = App.GetSystemVariable("ACADVER")?.ToString(),
-      ["pluginVersion"] = typeof(PluginEntry).Assembly.GetName().Version?.ToString(),
+      ["pluginVersion"] = assembly.GetName().Version?.ToString(),
+      ["pluginBuildUtc"] = pluginBuildUtc,
       ["drawingLoaded"] = doc != null,
       ["operationInProgress"] = status.OperationInProgress,
+      ["operationStuck"] = currentOperationDurationMs.HasValue && currentOperationDurationMs.Value > OperationStuckThresholdMs,
       ["currentOperation"] = status.CurrentOperation,
       ["queueDepth"] = status.QueueDepth,
       ["queueCapacity"] = status.QueueCapacity,
       ["currentOperationStartedAtUnixMs"] = status.CurrentOperationStartedAtUnixMs,
       ["currentRequestId"] = status.CurrentRequestId,
-      ["currentOperationDurationMs"] = status.CurrentOperationStartedAtUnixMs is long startedAt
-        ? Math.Max(0, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - startedAt)
-        : null,
+      ["currentOperationDurationMs"] = currentOperationDurationMs,
       ["memoryUsageMb"] = Math.Round(process.PrivateMemorySize64 / 1024d / 1024d, 2),
       ["logFilePath"] = PluginLog.LogFilePath,
       ["fileLoggingHealthy"] = PluginLog.IsFileLoggingHealthy,
@@ -56,6 +73,21 @@ public static class DrawingCommands
   {
     return CivilExecution.ReadAsync<object?>((doc, civilDoc, database, transaction) =>
       BuildDrawingInfo(doc, civilDoc, database, transaction));
+  }
+
+  // Lightweight drawing identity used for approval fingerprints. Deliberately
+  // avoids a transaction and the command context, because getDrawingInfo can
+  // block indefinitely when the host is busy and that hung the approval flow.
+  public static Task<object?> GetDrawingIdentityAsync()
+  {
+    var doc = App.DocumentManager.MdiActiveDocument;
+    var identity = PluginRuntime.GetDrawingIdentity(doc);
+    return Task.FromResult<object?>(new Dictionary<string, object?>
+    {
+      ["identity"] = identity,
+      ["documentName"] = doc?.Name,
+      ["hasDrawing"] = doc != null,
+    });
   }
 
   public static Task<object?> GetProjectContextAsync(JsonObject? parameters)
