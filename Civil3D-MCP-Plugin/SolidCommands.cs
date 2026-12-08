@@ -361,6 +361,233 @@ public static class SolidCommands
     });
   }
 
+  public static Task<object?> SectionSolidAsync(JsonObject? parameters)
+  {
+    var handleText = PluginRuntime.GetRequiredString(parameters, "handle");
+    var originX = PluginRuntime.GetRequiredDouble(parameters, "originX");
+    var originY = PluginRuntime.GetRequiredDouble(parameters, "originY");
+    var originZ = PluginRuntime.GetOptionalDouble(parameters, "originZ") ?? 0d;
+    var normalX = PluginRuntime.GetOptionalDouble(parameters, "normalX") ?? 0d;
+    var normalY = PluginRuntime.GetOptionalDouble(parameters, "normalY") ?? 0d;
+    var normalZ = PluginRuntime.GetOptionalDouble(parameters, "normalZ") ?? 1d;
+
+    var normal = new Vector3d(normalX, normalY, normalZ);
+    if (normal.Length < 1e-9)
+    {
+      throw new JsonRpcDispatchException("CIVIL3D.INVALID_INPUT", "Section plane normal must not be zero.");
+    }
+
+    return CivilExecution.WriteAsync<object?>((doc, civilDoc, database, transaction) =>
+    {
+      var solid = transaction.GetObject(EntityCommands.ResolveHandle(database, handleText), OpenMode.ForRead, false) as Solid3d
+        ?? throw new JsonRpcDispatchException("CIVIL3D.INVALID_INPUT", $"Handle '{handleText}' does not reference a 3D solid.");
+
+      var plane = new Plane(new Point3d(originX, originY, originZ), normal);
+      var region = solid.GetSection(plane);
+      if (region == null)
+      {
+        throw new JsonRpcDispatchException("CIVIL3D.INVALID_INPUT", "The plane does not intersect the solid.");
+      }
+
+      var modelSpace = GetModelSpace(database, transaction, OpenMode.ForWrite);
+      modelSpace.AppendEntity(region);
+      transaction.AddNewlyCreatedDBObject(region, true);
+
+      return new Dictionary<string, object?>
+      {
+        ["handle"] = region.Handle.ToString(),
+        ["kind"] = "SectionRegion",
+        ["area"] = region.Area,
+        ["layer"] = region.Layer,
+      };
+    });
+  }
+
+  public static Task<object?> SliceSolidAsync(JsonObject? parameters)
+  {
+    var handleText = PluginRuntime.GetRequiredString(parameters, "handle");
+    var originX = PluginRuntime.GetRequiredDouble(parameters, "originX");
+    var originY = PluginRuntime.GetRequiredDouble(parameters, "originY");
+    var originZ = PluginRuntime.GetOptionalDouble(parameters, "originZ") ?? 0d;
+    var normalX = PluginRuntime.GetOptionalDouble(parameters, "normalX") ?? 0d;
+    var normalY = PluginRuntime.GetOptionalDouble(parameters, "normalY") ?? 0d;
+    var normalZ = PluginRuntime.GetOptionalDouble(parameters, "normalZ") ?? 1d;
+    var keepBoth = PluginRuntime.GetOptionalBool(parameters, "keepBoth") ?? false;
+
+    var normal = new Vector3d(normalX, normalY, normalZ);
+    if (normal.Length < 1e-9)
+    {
+      throw new JsonRpcDispatchException("CIVIL3D.INVALID_INPUT", "Slice plane normal must not be zero.");
+    }
+
+    return CivilExecution.WriteAsync<object?>((doc, civilDoc, database, transaction) =>
+    {
+      var solid = transaction.GetObject(EntityCommands.ResolveHandle(database, handleText), OpenMode.ForWrite, false) as Solid3d
+        ?? throw new JsonRpcDispatchException("CIVIL3D.INVALID_INPUT", $"Handle '{handleText}' does not reference a 3D solid.");
+
+      var plane = new Plane(new Point3d(originX, originY, originZ), normal);
+      var otherHalf = solid.Slice(plane, keepBoth);
+      string? otherHandle = null;
+      double? otherVolume = null;
+      if (otherHalf != null)
+      {
+        var modelSpace = GetModelSpace(database, transaction, OpenMode.ForWrite);
+        modelSpace.AppendEntity(otherHalf);
+        transaction.AddNewlyCreatedDBObject(otherHalf, true);
+        otherHandle = otherHalf.Handle.ToString();
+        otherVolume = SafeVolume(otherHalf);
+      }
+
+      return new Dictionary<string, object?>
+      {
+        ["handle"] = handleText,
+        ["otherHalfHandle"] = otherHandle,
+        ["otherHalfVolume"] = otherVolume,
+        ["volume"] = solid.IsErased ? null : SafeVolume(solid),
+        ["keptBothHalves"] = keepBoth,
+      };
+    });
+  }
+
+  public static Task<object?> CheckInterferenceAsync(JsonObject? parameters)
+  {
+    var handleA = PluginRuntime.GetRequiredString(parameters, "handleA");
+    var handleB = PluginRuntime.GetRequiredString(parameters, "handleB");
+
+    return CivilExecution.ReadAsync<object?>((doc, civilDoc, database, transaction) =>
+    {
+      var solidA = transaction.GetObject(EntityCommands.ResolveHandle(database, handleA), OpenMode.ForRead, false) as Solid3d
+        ?? throw new JsonRpcDispatchException("CIVIL3D.INVALID_INPUT", $"Handle '{handleA}' does not reference a 3D solid.");
+      var solidB = transaction.GetObject(EntityCommands.ResolveHandle(database, handleB), OpenMode.ForRead, false) as Solid3d
+        ?? throw new JsonRpcDispatchException("CIVIL3D.INVALID_INPUT", $"Handle '{handleB}' does not reference a 3D solid.");
+
+      var intersects = solidA.CheckInterference(solidB);
+      return new Dictionary<string, object?>
+      {
+        ["handleA"] = handleA,
+        ["handleB"] = handleB,
+        ["intersects"] = intersects,
+      };
+    });
+  }
+
+  public static Task<object?> FilletSolidAsync(JsonObject? parameters)
+  {
+    var handleText = PluginRuntime.GetRequiredString(parameters, "handle");
+    var radius = PluginRuntime.GetRequiredDouble(parameters, "radius");
+    if (radius <= 0)
+    {
+      throw new JsonRpcDispatchException("CIVIL3D.INVALID_INPUT", "'radius' must be positive.");
+    }
+
+    var subentities = BuildSubentities(parameters);
+
+    return CivilExecution.WriteAsync<object?>((doc, civilDoc, database, transaction) =>
+    {
+      var solid = transaction.GetObject(EntityCommands.ResolveHandle(database, handleText), OpenMode.ForWrite, false) as Solid3d
+        ?? throw new JsonRpcDispatchException("CIVIL3D.INVALID_INPUT", $"Handle '{handleText}' does not reference a 3D solid.");
+
+      var radii = new DoubleCollection { radius };
+      var startSetback = new DoubleCollection { 0d };
+      var endSetback = new DoubleCollection { 0d };
+      solid.FilletEdges(subentities, radii, startSetback, endSetback);
+
+      return new Dictionary<string, object?>
+      {
+        ["handle"] = handleText,
+        ["edgeCount"] = subentities.Length,
+        ["radius"] = radius,
+        ["volume"] = SafeVolume(solid),
+      };
+    });
+  }
+
+  public static Task<object?> ChamferSolidAsync(JsonObject? parameters)
+  {
+    var handleText = PluginRuntime.GetRequiredString(parameters, "handle");
+    var distance1 = PluginRuntime.GetRequiredDouble(parameters, "distance1");
+    var distance2 = PluginRuntime.GetOptionalDouble(parameters, "distance2") ?? distance1;
+    if (distance1 <= 0 || distance2 <= 0)
+    {
+      throw new JsonRpcDispatchException("CIVIL3D.INVALID_INPUT", "Chamfer distances must be positive.");
+    }
+
+    var subentities = BuildSubentities(parameters);
+
+    return CivilExecution.WriteAsync<object?>((doc, civilDoc, database, transaction) =>
+    {
+      var solid = transaction.GetObject(EntityCommands.ResolveHandle(database, handleText), OpenMode.ForWrite, false) as Solid3d
+        ?? throw new JsonRpcDispatchException("CIVIL3D.INVALID_INPUT", $"Handle '{handleText}' does not reference a 3D solid.");
+
+      solid.ChamferEdges(subentities, SubentityId.Null, distance1, distance2);
+
+      return new Dictionary<string, object?>
+      {
+        ["handle"] = handleText,
+        ["edgeCount"] = subentities.Length,
+        ["distance1"] = distance1,
+        ["distance2"] = distance2,
+        ["volume"] = SafeVolume(solid),
+      };
+    });
+  }
+
+  public static Task<object?> ShellSolidAsync(JsonObject? parameters)
+  {
+    var handleText = PluginRuntime.GetRequiredString(parameters, "handle");
+    var offset = PluginRuntime.GetRequiredDouble(parameters, "offset");
+    if (offset <= 0)
+    {
+      throw new JsonRpcDispatchException("CIVIL3D.INVALID_INPUT", "'offset' must be positive.");
+    }
+
+    var faces = BuildFaces(parameters);
+
+    return CivilExecution.WriteAsync<object?>((doc, civilDoc, database, transaction) =>
+    {
+      var solid = transaction.GetObject(EntityCommands.ResolveHandle(database, handleText), OpenMode.ForWrite, false) as Solid3d
+        ?? throw new JsonRpcDispatchException("CIVIL3D.INVALID_INPUT", $"Handle '{handleText}' does not reference a 3D solid.");
+
+      solid.ShellBody(faces, offset);
+
+      return new Dictionary<string, object?>
+      {
+        ["handle"] = handleText,
+        ["faceCount"] = faces.Length,
+        ["offset"] = offset,
+        ["volume"] = SafeVolume(solid),
+      };
+    });
+  }
+
+  private static SubentityId[] BuildSubentities(JsonObject? parameters)
+  {
+    var allEdges = PluginRuntime.GetOptionalBool(parameters, "allEdges") ?? false;
+    var node = PluginRuntime.GetParameter(parameters, "edgeIndices") as JsonArray;
+    if (allEdges || node == null || node.Count == 0)
+    {
+      return new[] { SubentityId.Null };
+    }
+
+    return node
+      .Select(item => new SubentityId(SubentityType.Edge, (IntPtr)item!.GetValue<int>()))
+      .ToArray();
+  }
+
+  private static SubentityId[] BuildFaces(JsonObject? parameters)
+  {
+    var allFaces = PluginRuntime.GetOptionalBool(parameters, "allFaces") ?? false;
+    var node = PluginRuntime.GetParameter(parameters, "faceIndices") as JsonArray;
+    if (allFaces || node == null || node.Count == 0)
+    {
+      return new[] { SubentityId.Null };
+    }
+
+    return node
+      .Select(item => new SubentityId(SubentityType.Face, (IntPtr)item!.GetValue<int>()))
+      .ToArray();
+  }
+
   private static object AppendSolid(
     Solid3d solid,
     BlockTableRecord modelSpace,

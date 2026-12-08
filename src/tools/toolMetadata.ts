@@ -9,6 +9,7 @@ export type ToolDomain =
   | "annotation"
   | "external"
   | "sheet"
+  | "build"
   | "utility"
   | "selection"
   | "edit"

@@ -239,6 +239,141 @@ public static class PlotCommands
     };
   }
 
+  public static Task<object?> SetPlotStyleAsync(JsonObject? parameters)
+  {
+    var layoutName = PluginRuntime.GetRequiredString(parameters, "layout");
+    var styleSheet = PluginRuntime.GetRequiredString(parameters, "styleSheet");
+
+    return CivilExecution.WriteAsync<object?>((doc, civilDoc, database, transaction) =>
+    {
+      var layout = GetLayout(database, transaction, layoutName, OpenMode.ForWrite);
+      PlotSettingsValidator.Current.SetCurrentStyleSheet(layout, styleSheet);
+      return new Dictionary<string, object?>
+      {
+        ["layout"] = layout.LayoutName,
+        ["styleSheet"] = layout.CurrentStyleSheet,
+      };
+    });
+  }
+
+  public static Task<object?> ListPlotStylesAsync(JsonObject? parameters)
+  {
+    return CivilExecution.ReadAsync<object?>((doc, civilDoc, database, transaction) =>
+    {
+      var list = PlotSettingsValidator.Current.GetPlotStyleSheetList();
+      var items = new List<string>();
+      foreach (var item in list)
+      {
+        if (!string.IsNullOrWhiteSpace(item))
+        {
+          items.Add(item);
+        }
+      }
+
+      return new Dictionary<string, object?>
+      {
+        ["styleCount"] = items.Count,
+        ["styles"] = items,
+      };
+    });
+  }
+
+  public static Task<object?> PublishSinglePdfAsync(JsonObject? parameters)
+  {
+    var namesNode = PluginRuntime.GetParameter(parameters, "layouts") as JsonArray;
+    var layouts = namesNode?
+      .Select(item => item?.GetValue<string>())
+      .Where(text => !string.IsNullOrWhiteSpace(text))
+      .Cast<string>()
+      .ToList() ?? new List<string>();
+    if (layouts.Count == 0)
+    {
+      throw new JsonRpcDispatchException("CIVIL3D.INVALID_INPUT", "'layouts' must contain at least one layout name.");
+    }
+
+    var rawPath = PluginRuntime.GetRequiredString(parameters, "path");
+    var overwrite = PluginRuntime.GetOptionalBool(parameters, "overwrite") ?? false;
+    var dryRun = PluginRuntime.GetOptionalBool(parameters, "dryRun") ?? false;
+    var device = PluginRuntime.GetOptionalString(parameters, "device") ?? "DWG To PDF.pc3";
+    var path = FileBoundary.ResolveExportPath(rawPath, overwrite, ".pdf");
+
+    return CivilExecution.ExecuteInCommandContextAsync(() =>
+    {
+      var doc = Autodesk.AutoCAD.ApplicationServices.Application.DocumentManager.MdiActiveDocument
+        ?? throw new JsonRpcDispatchException("CIVIL3D.NO_DRAWING", "No active drawing is open in Civil 3D.");
+
+      using var documentLock = doc.LockDocument();
+      if (dryRun)
+      {
+        return Task.FromResult<object?>(new Dictionary<string, object?>
+        {
+          ["path"] = path,
+          ["sheetCount"] = layouts.Count,
+          ["dryRun"] = true,
+        });
+      }
+
+      if (File.Exists(path) && overwrite)
+      {
+        File.Delete(path);
+      }
+
+      var data = new DsdData
+      {
+        SheetType = SheetType.MultiPdf,
+        ProjectPath = Path.GetDirectoryName(path) ?? ".",
+        DestinationName = Path.GetFileName(path),
+        NoOfCopies = 1,
+      };
+
+      var entries = new DsdEntryCollection();
+      foreach (var layout in layouts)
+      {
+        entries.Add(new DsdEntry
+        {
+          DwgName = doc.Name,
+          Layout = layout,
+          Title = layout,
+          Nps = string.Empty,
+          NpsSourceDwg = string.Empty,
+        });
+      }
+
+      data.SetDsdEntryCollection(entries);
+      var plotConfig = PlotConfigManager.SetCurrentConfig(device);
+      Autodesk.AutoCAD.ApplicationServices.Application.Publisher.PublishExecute(data, plotConfig);
+
+      return Task.FromResult<object?>(new Dictionary<string, object?>
+      {
+        ["path"] = path,
+        ["sheetCount"] = layouts.Count,
+        ["exists"] = File.Exists(path),
+      });
+    });
+  }
+
+  public static Task<object?> SetAnnotationScaleAsync(JsonObject? parameters)
+  {
+    var name = PluginRuntime.GetRequiredString(parameters, "name");
+
+    return CivilExecution.WriteAsync<object?>((doc, civilDoc, database, transaction) =>
+    {
+      try
+      {
+        database.Cannoscale = new AnnotationScale { Name = name };
+      }
+      catch (Exception exception)
+      {
+        throw new JsonRpcDispatchException("CIVIL3D.INVALID_INPUT", $"Cannot set annotation scale '{name}': {exception.Message}");
+      }
+
+      return new Dictionary<string, object?>
+      {
+        ["scale"] = database.Cannoscale?.Name,
+      };
+    });
+  }
+
   private static Layout GetLayout(Database database, Transaction transaction, string name, OpenMode mode)
   {
     var dictionary = CivilObjectUtils.GetRequiredObject<DBDictionary>(transaction, database.LayoutDictionaryId, OpenMode.ForRead);

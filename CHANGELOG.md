@@ -1,5 +1,41 @@
 # Changelog
 
+## Fork build - 2026-12-08
+
+### New actions
+
+- `civil3d_sheet`: `preview_png` publishes a layout or model to a raster file
+  through `PublishToWeb PNG.pc3` / `JPG.pc3`, with a clear error listing
+  available raster devices when no such plotter is installed.
+- `civil3d_drawing`: `run_script` executes up to 200 `{ method, params }` steps
+  in a single MCP call. `simulate: true` runs the script inside a batch
+  transaction and rolls it back; `diff: true` returns added/removed/modified
+  entities by handle before and after.
+- `civil3d_build` (new domain): `wall`, `opening`, `room`, `axes_grid`,
+  `dimension_chain`, `stair` and `frame` draw building-plan primitives in one
+  call instead of dozens of line calls.
+- `civil3d_performance` (new tool): `performance_stats` reports per-method call
+  counts, total/average/maximum duration and can reset the counters.
+- `civil3d_utility`: `bom_from_attributes` (grouped block specification with
+  CSV/XLSX output and optional table insertion), `export_summary_xlsx`.
+- `civil3d_annotation`: `text_replace` (TEXT/MTEXT/attributes), `table_read`,
+  `table_set_cell`, `table_fill`, `table_add_rows`.
+- `civil3d_sheet`: the print actions advertised by the domain
+  (`page_setup`, `plot_to_pdf`, `publish_pdf`, `plot_style_set`,
+  `plot_style_list`) are now actually routed to the plugin.
+- `civil3d_entity get` accepts `fields` to return only the requested fields.
+
+### Fixes
+
+- `export_attributes_csv` now honours the `layer` filter instead of ignoring it.
+- XLSX output is written through `FileBoundary` (atomic replace, export roots),
+  as required by the security boundary test.
+
+### Tooling
+
+- `scripts/build-and-stage.ps1` builds the plugin and the MCP server, runs the
+  test suite and reports whether Civil 3D still holds the previous DLL.
+
 ## v1.2.1 — 2026-07-14
 
 ### Production readiness

@@ -44,6 +44,22 @@ export const PLUGIN_DOMAIN_DEFINITION: DomainToolDefinition = {
         async (appClient) => await appClient.sendCommand("getCivil3DHealth", {}),
       ),
     },
+    performance_stats: {
+      action: "performance_stats",
+      inputSchema: z.object({
+        action: z.literal("performance_stats"),
+        reset: z.boolean().optional(),
+        limit: z.number().int().min(1).max(200).optional(),
+      }),
+      responseSchema: z.object({}).passthrough(),
+      capabilities: ["query", "inspect"],
+      requiresActiveDrawing: false,
+      safeForRetry: true,
+      pluginMethods: ["performanceStats"],
+      execute: async (args) => await withApplicationConnection(
+        async (appClient) => await appClient.sendCommand("performanceStats", { reset: args.reset, limit: args.limit }),
+      ),
+    },
   },
   exposures: [
     {
@@ -53,6 +69,18 @@ export const PLUGIN_DOMAIN_DEFINITION: DomainToolDefinition = {
       inputShape: {},
       supportedActions: ["health"],
       resolveAction: () => ({ action: "health", args: { action: "health" } }),
+    },
+    {
+      toolName: "civil3d_performance",
+      displayName: "Civil 3D Performance",
+      description: "Reports per-method call counts and timings recorded by the plugin since the last reset.",
+      inputShape: {
+        action: z.enum(["performance_stats"]),
+        reset: z.boolean().optional(),
+        limit: z.number().int().min(1).max(200).optional(),
+      },
+      supportedActions: ["performance_stats"],
+      resolveAction: (rawArgs) => ({ action: String(rawArgs.action ?? "performance_stats"), args: rawArgs }),
     },
   ],
 };

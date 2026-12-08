@@ -76,12 +76,41 @@ public static class EntityCommands
   public static Task<object?> GetEntityAsync(JsonObject? parameters)
   {
     var handleText = PluginRuntime.GetRequiredString(parameters, "handle");
+    var fieldsNode = PluginRuntime.GetParameter(parameters, "fields") as JsonArray;
+    var fields = fieldsNode?
+      .Select(node => node?.GetValue<string>())
+      .Where(text => !string.IsNullOrWhiteSpace(text))
+      .Cast<string>()
+      .ToList() ?? new List<string>();
+
     return CivilExecution.ReadAsync<object?>((doc, civilDoc, database, transaction) =>
     {
       var objectId = ResolveHandle(database, handleText);
       var entity = transaction.GetObject(objectId, OpenMode.ForRead, false) as Entity
         ?? throw new JsonRpcDispatchException("CIVIL3D.OBJECT_NOT_FOUND", $"Handle '{handleText}' does not reference an AutoCAD entity.");
-      return DescribeEntity(entity);
+      var description = DescribeEntity(entity);
+      if (fields.Count == 0)
+      {
+        return description;
+      }
+
+      var filtered = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+      foreach (var field in fields)
+      {
+        if (description.TryGetValue(field, out var value))
+        {
+          filtered[field] = value;
+        }
+      }
+
+      if (filtered.Count == 0)
+      {
+        throw new JsonRpcDispatchException(
+          "CIVIL3D.INVALID_INPUT",
+          $"None of the requested fields exist. Available: {string.Join(", ", description.Keys)}.");
+      }
+
+      return filtered;
     });
   }
 

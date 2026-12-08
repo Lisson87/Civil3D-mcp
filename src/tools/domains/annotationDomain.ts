@@ -135,6 +135,112 @@ const MTextEditArgs = z.object({
   style: z.string().optional(),
 });
 
+const TableCreateArgs = z.object({
+  action: z.literal("table_create"),
+  rows: z.number().int().min(1).max(500).optional(),
+  columns: z.number().int().min(1).max(50).optional(),
+  x: z.number(),
+  y: z.number(),
+  z: z.number().optional(),
+  rowHeight: z.number().positive().optional(),
+  columnWidth: z.number().positive().optional(),
+  style: z.string().optional(),
+  layer: z.string().optional(),
+  data: z.array(z.array(z.union([z.string(), z.number(), z.null()]))).optional(),
+});
+
+const TableReadArgs = z.object({
+  action: z.literal("table_read"),
+  handle: z.string().min(1).optional(),
+  format: z.enum(["json", "csv"]).optional(),
+  path: z.string().min(1).optional(),
+  overwrite: z.boolean().optional(),
+  maxRows: z.number().int().min(1).max(500).optional(),
+  maxColumns: z.number().int().min(1).max(100).optional(),
+});
+
+const TableSetCellArgs = z.object({
+  action: z.literal("table_set_cell"),
+  handle: z.string().min(1),
+  row: z.number().int().min(0),
+  column: z.number().int().min(0),
+  text: z.string(),
+});
+
+const TableFillArgs = z.object({
+  action: z.literal("table_fill"),
+  handle: z.string().min(1),
+  cells: z
+    .array(
+      z.object({
+        row: z.number().int().min(0),
+        column: z.number().int().min(0),
+        text: z.string(),
+      }),
+    )
+    .min(1)
+    .max(5000),
+});
+
+const TableAddRowsArgs = z.object({
+  action: z.literal("table_add_rows"),
+  handle: z.string().min(1),
+  count: z.number().int().min(1).max(200).optional(),
+  index: z.number().int().min(0).optional(),
+  rowHeight: z.number().positive().optional(),
+});
+
+const TextReplaceArgs = z.object({
+  action: z.literal("text_replace"),
+  find: z.string().min(1),
+  replace: z.string().optional(),
+  caseSensitive: z.boolean().optional(),
+  layer: z.string().optional(),
+  blockName: z.string().optional(),
+  includeText: z.boolean().optional(),
+  includeMText: z.boolean().optional(),
+  includeAttributes: z.boolean().optional(),
+  handles: z.array(z.string().min(1)).min(1).optional(),
+});
+
+const DimContinueArgs = z.object({
+  action: z.literal("dimension_continue"),
+  handle: z.string().min(1),
+  x: z.number(),
+  y: z.number(),
+  text: z.string().optional(),
+  style: z.string().optional(),
+  layer: z.string().optional(),
+});
+
+const DimBaselineArgs = z.object({
+  action: z.literal("dimension_baseline"),
+  handle: z.string().min(1),
+  x: z.number(),
+  y: z.number(),
+  offset: z.number().positive(),
+  text: z.string().optional(),
+  style: z.string().optional(),
+  layer: z.string().optional(),
+});
+
+const DimOrdinateArgs = z.object({
+  action: z.literal("dimension_ordinate"),
+  useXAxis: z.boolean().optional(),
+  x: z.number(),
+  y: z.number(),
+  leaderX: z.number(),
+  leaderY: z.number(),
+  text: z.string().optional(),
+  style: z.string().optional(),
+  layer: z.string().optional(),
+});
+
+const AnnotationScaleArgs = z.object({
+  action: z.literal("annotation_scale"),
+  name: z.string().min(1),
+});
+
 const annotationActionEnum = [
   "list_styles",
   "create_dimension_style",
@@ -143,12 +249,22 @@ const annotationActionEnum = [
   "dimension_linear",
   "dimension_angular",
   "dimension_diameter",
+  "dimension_continue",
+  "dimension_baseline",
+  "dimension_ordinate",
   "mleader",
   "text_style_list",
   "text_style_create",
   "text_style_update",
   "text_style_set_current",
   "mtext_edit",
+  "table_create",
+  "table_read",
+  "table_set_cell",
+  "table_fill",
+  "table_add_rows",
+  "text_replace",
+  "annotation_scale",
 ] as const;
 
 const annotationInputShape = {
@@ -199,6 +315,40 @@ const annotationInputShape = {
   isVertical: z.boolean().optional(),
   contents: z.string().optional(),
   attachment: z.number().int().min(1).max(9).optional(),
+  rows: z.number().int().min(1).max(500).optional(),
+  columns: z.number().int().min(1).max(50).optional(),
+  rowHeight: z.number().positive().optional(),
+  columnWidth: z.number().positive().optional(),
+  data: z.array(z.array(z.union([z.string(), z.number(), z.null()]))).optional(),
+  useXAxis: z.boolean().optional(),
+  offset: z.number().positive().optional(),
+  leaderX: z.number().optional(),
+  leaderY: z.number().optional(),
+  find: z.string().optional(),
+  replace: z.string().optional(),
+  caseSensitive: z.boolean().optional(),
+  includeText: z.boolean().optional(),
+  includeMText: z.boolean().optional(),
+  includeAttributes: z.boolean().optional(),
+  handles: z.array(z.string()).optional(),
+  blockName: z.string().optional(),
+  format: z.enum(["json", "csv"]).optional(),
+  path: z.string().optional(),
+  maxRows: z.number().int().min(1).max(500).optional(),
+  maxColumns: z.number().int().min(1).max(100).optional(),
+  row: z.number().int().min(0).optional(),
+  column: z.number().int().min(0).optional(),
+  cells: z
+    .array(
+      z.object({
+        row: z.number().int().min(0),
+        column: z.number().int().min(0),
+        text: z.string(),
+      }),
+    )
+    .optional(),
+  count: z.number().int().min(1).max(200).optional(),
+  index: z.number().int().min(0).optional(),
 };
 
 export const ANNOTATION_DOMAIN_DEFINITION: DomainToolDefinition = {
@@ -437,12 +587,187 @@ export const ANNOTATION_DOMAIN_DEFINITION: DomainToolDefinition = {
           style: args.style,
         })),
     },
+    dimension_continue: {
+      action: "dimension_continue",
+      inputSchema: DimContinueArgs,
+      responseSchema: GenericResponseSchema,
+      capabilities: ["create"],
+      requiresActiveDrawing: true,
+      safeForRetry: false,
+      pluginMethods: ["continueDimension"],
+      execute: async (args) => await withApplicationConnection(async (appClient) =>
+        await appClient.sendCommand("continueDimension", {
+          handle: args.handle,
+          x: args.x,
+          y: args.y,
+          text: args.text,
+          style: args.style,
+          layer: args.layer,
+        })),
+    },
+    dimension_baseline: {
+      action: "dimension_baseline",
+      inputSchema: DimBaselineArgs,
+      responseSchema: GenericResponseSchema,
+      capabilities: ["create"],
+      requiresActiveDrawing: true,
+      safeForRetry: false,
+      pluginMethods: ["baselineDimension"],
+      execute: async (args) => await withApplicationConnection(async (appClient) =>
+        await appClient.sendCommand("baselineDimension", {
+          handle: args.handle,
+          x: args.x,
+          y: args.y,
+          offset: args.offset,
+          text: args.text,
+          style: args.style,
+          layer: args.layer,
+        })),
+    },
+    dimension_ordinate: {
+      action: "dimension_ordinate",
+      inputSchema: DimOrdinateArgs,
+      responseSchema: GenericResponseSchema,
+      capabilities: ["create"],
+      requiresActiveDrawing: true,
+      safeForRetry: false,
+      pluginMethods: ["ordinateDimension"],
+      execute: async (args) => await withApplicationConnection(async (appClient) =>
+        await appClient.sendCommand("ordinateDimension", {
+          useXAxis: args.useXAxis,
+          x: args.x,
+          y: args.y,
+          leaderX: args.leaderX,
+          leaderY: args.leaderY,
+          text: args.text,
+          style: args.style,
+          layer: args.layer,
+        })),
+    },
+    table_create: {
+      action: "table_create",
+      inputSchema: TableCreateArgs,
+      responseSchema: GenericResponseSchema,
+      capabilities: ["create"],
+      requiresActiveDrawing: true,
+      safeForRetry: false,
+      pluginMethods: ["createTable"],
+      execute: async (args) => await withApplicationConnection(async (appClient) =>
+        await appClient.sendCommand("createTable", {
+          rows: args.rows,
+          columns: args.columns,
+          x: args.x,
+          y: args.y,
+          z: args.z,
+          rowHeight: args.rowHeight,
+          columnWidth: args.columnWidth,
+          style: args.style,
+          layer: args.layer,
+          data: args.data,
+        })),
+    },
+    table_read: {
+      action: "table_read",
+      inputSchema: TableReadArgs,
+      responseSchema: GenericResponseSchema,
+      capabilities: ["query", "inspect"],
+      requiresActiveDrawing: true,
+      safeForRetry: true,
+      pluginMethods: ["readTable"],
+      execute: async (args) => await withApplicationConnection(async (appClient) =>
+        await appClient.sendCommand("readTable", {
+          handle: args.handle,
+          format: args.format,
+          path: args.path,
+          overwrite: args.overwrite,
+          maxRows: args.maxRows,
+          maxColumns: args.maxColumns,
+        })),
+    },
+    table_set_cell: {
+      action: "table_set_cell",
+      inputSchema: TableSetCellArgs,
+      responseSchema: GenericResponseSchema,
+      capabilities: ["edit"],
+      requiresActiveDrawing: true,
+      safeForRetry: false,
+      pluginMethods: ["setTableCell"],
+      execute: async (args) => await withApplicationConnection(async (appClient) =>
+        await appClient.sendCommand("setTableCell", {
+          handle: args.handle,
+          row: args.row,
+          column: args.column,
+          text: args.text,
+        })),
+    },
+    table_fill: {
+      action: "table_fill",
+      inputSchema: TableFillArgs,
+      responseSchema: GenericResponseSchema,
+      capabilities: ["edit"],
+      requiresActiveDrawing: true,
+      safeForRetry: false,
+      pluginMethods: ["fillTable"],
+      execute: async (args) => await withApplicationConnection(async (appClient) =>
+        await appClient.sendCommand("fillTable", {
+          handle: args.handle,
+          cells: args.cells,
+        })),
+    },
+    table_add_rows: {
+      action: "table_add_rows",
+      inputSchema: TableAddRowsArgs,
+      responseSchema: GenericResponseSchema,
+      capabilities: ["edit"],
+      requiresActiveDrawing: true,
+      safeForRetry: false,
+      pluginMethods: ["addTableRows"],
+      execute: async (args) => await withApplicationConnection(async (appClient) =>
+        await appClient.sendCommand("addTableRows", {
+          handle: args.handle,
+          count: args.count,
+          index: args.index,
+          rowHeight: args.rowHeight,
+        })),
+    },
+    text_replace: {
+      action: "text_replace",
+      inputSchema: TextReplaceArgs,
+      responseSchema: GenericResponseSchema,
+      capabilities: ["edit"],
+      requiresActiveDrawing: true,
+      safeForRetry: false,
+      pluginMethods: ["findReplaceText"],
+      execute: async (args) => await withApplicationConnection(async (appClient) =>
+        await appClient.sendCommand("findReplaceText", {
+          find: args.find,
+          replace: args.replace,
+          caseSensitive: args.caseSensitive,
+          layer: args.layer,
+          blockName: args.blockName,
+          includeText: args.includeText,
+          includeMText: args.includeMText,
+          includeAttributes: args.includeAttributes,
+          handles: args.handles,
+        })),
+    },
+    annotation_scale: {
+      action: "annotation_scale",
+      inputSchema: AnnotationScaleArgs,
+      responseSchema: GenericResponseSchema,
+      capabilities: ["manage"],
+      requiresActiveDrawing: true,
+      safeForRetry: false,
+      pluginMethods: ["setAnnotationScale"],
+      execute: async (args) => await withApplicationConnection(async (appClient) =>
+        await appClient.sendCommand("setAnnotationScale", { name: args.name })),
+    },
   },
   exposures: [
     {
       toolName: "civil3d_annotation",
       displayName: "Civil 3D Annotation",
-      description: "Manages dimension and text styles, creates linear, angular and diameter dimensions, multileader notes, and edits MTEXT.",
+      description: "Manages dimension and text styles, creates linear, angular and diameter dimensions, multileader notes, edits MTEXT, replaces text across the drawing, and creates or edits AutoCAD tables.",
       inputShape: annotationInputShape,
       supportedActions: [...annotationActionEnum],
       resolveAction: (rawArgs) => ({ action: String(rawArgs.action ?? ""), args: rawArgs }),

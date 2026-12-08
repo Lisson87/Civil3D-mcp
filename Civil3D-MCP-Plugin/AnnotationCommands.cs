@@ -276,6 +276,80 @@ public static class AnnotationCommands
     });
   }
 
+  public static Task<object?> ContinueDimensionAsync(JsonObject? parameters)
+  {
+    var handleText = PluginRuntime.GetRequiredString(parameters, "handle");
+    var x = PluginRuntime.GetRequiredDouble(parameters, "x");
+    var y = PluginRuntime.GetRequiredDouble(parameters, "y");
+    var text = PluginRuntime.GetOptionalString(parameters, "text");
+    var styleName = PluginRuntime.GetOptionalString(parameters, "style");
+    var layerName = PluginRuntime.GetOptionalString(parameters, "layer");
+
+    return CivilExecution.WriteAsync<object?>((doc, civilDoc, database, transaction) =>
+    {
+      var source = transaction.GetObject(EntityCommands.ResolveHandle(database, handleText), OpenMode.ForRead, false) as RotatedDimension
+        ?? throw new JsonRpcDispatchException("CIVIL3D.INVALID_INPUT", $"Handle '{handleText}' must reference a linear (rotated) dimension.");
+
+      var styleId = string.IsNullOrWhiteSpace(styleName) ? source.DimensionStyle : ResolveStyleId(database, transaction, styleName);
+      using var dimension = new RotatedDimension(source.Rotation, source.XLine2Point, new Point3d(x, y, 0d), source.DimLinePoint, text ?? "<>", styleId);
+      ApplyLayer(dimension, database, transaction, layerName);
+      return Append(dimension, database, transaction, "ContinueDimension");
+    });
+  }
+
+  public static Task<object?> BaselineDimensionAsync(JsonObject? parameters)
+  {
+    var handleText = PluginRuntime.GetRequiredString(parameters, "handle");
+    var x = PluginRuntime.GetRequiredDouble(parameters, "x");
+    var y = PluginRuntime.GetRequiredDouble(parameters, "y");
+    var offset = PluginRuntime.GetOptionalDouble(parameters, "offset") ?? 0d;
+    var text = PluginRuntime.GetOptionalString(parameters, "text");
+    var styleName = PluginRuntime.GetOptionalString(parameters, "style");
+    var layerName = PluginRuntime.GetOptionalString(parameters, "layer");
+
+    if (offset <= 0)
+    {
+      throw new JsonRpcDispatchException("CIVIL3D.INVALID_INPUT", "'offset' must be positive (distance between dimension lines).");
+    }
+
+    return CivilExecution.WriteAsync<object?>((doc, civilDoc, database, transaction) =>
+    {
+      var source = transaction.GetObject(EntityCommands.ResolveHandle(database, handleText), OpenMode.ForRead, false) as RotatedDimension
+        ?? throw new JsonRpcDispatchException("CIVIL3D.INVALID_INPUT", $"Handle '{handleText}' must reference a linear (rotated) dimension.");
+
+      var normal = new Vector3d(-Math.Sin(source.Rotation), Math.Cos(source.Rotation), 0d);
+      var dimLinePoint = source.DimLinePoint + normal * offset;
+      var styleId = string.IsNullOrWhiteSpace(styleName) ? source.DimensionStyle : ResolveStyleId(database, transaction, styleName);
+      using var dimension = new RotatedDimension(source.Rotation, source.XLine1Point, new Point3d(x, y, 0d), dimLinePoint, text ?? "<>", styleId);
+      ApplyLayer(dimension, database, transaction, layerName);
+      return Append(dimension, database, transaction, "BaselineDimension");
+    });
+  }
+
+  public static Task<object?> OrdinateDimensionAsync(JsonObject? parameters)
+  {
+    var useXAxis = PluginRuntime.GetOptionalBool(parameters, "useXAxis") ?? true;
+    var x = PluginRuntime.GetRequiredDouble(parameters, "x");
+    var y = PluginRuntime.GetRequiredDouble(parameters, "y");
+    var leaderX = PluginRuntime.GetRequiredDouble(parameters, "leaderX");
+    var leaderY = PluginRuntime.GetRequiredDouble(parameters, "leaderY");
+    var text = PluginRuntime.GetOptionalString(parameters, "text");
+    var styleName = PluginRuntime.GetOptionalString(parameters, "style");
+    var layerName = PluginRuntime.GetOptionalString(parameters, "layer");
+
+    return CivilExecution.WriteAsync<object?>((doc, civilDoc, database, transaction) =>
+    {
+      using var dimension = new OrdinateDimension(
+        useXAxis,
+        new Point3d(x, y, 0d),
+        new Point3d(leaderX, leaderY, 0d),
+        text ?? "<>",
+        ResolveStyleId(database, transaction, styleName));
+      ApplyLayer(dimension, database, transaction, layerName);
+      return Append(dimension, database, transaction, "OrdinateDimension");
+    });
+  }
+
   private static void ApplyStyle(DimStyleTableRecord record, JsonObject? parameters)
   {
     if (PluginRuntime.GetOptionalDouble(parameters, "textHeight") is double textHeight && textHeight > 0)

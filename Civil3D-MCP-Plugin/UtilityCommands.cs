@@ -391,14 +391,35 @@ public static class UtilityCommands
         }
       }
 
+      var namesById = new Dictionary<ObjectId, string>();
+      foreach (var id in candidates)
+      {
+        try
+        {
+          if (transaction.GetObject(id, OpenMode.ForRead, false) is SymbolTableRecord record)
+          {
+            namesById[id] = record.Name;
+          }
+        }
+        catch
+        {
+          // Records that cannot be read are reported by handle only.
+        }
+      }
+
       var collection = new ObjectIdCollection(candidates.ToArray());
       database.Purge(collection);
 
-      var removed = candidates.Count(id => id.IsErased);
+      var removedNames = candidates
+        .Where(id => id.IsErased)
+        .Select(id => namesById.TryGetValue(id, out var name) ? name : $"<{id.Handle}>")
+        .ToList();
+
       return new Dictionary<string, object?>
       {
         ["candidates"] = candidates.Count,
-        ["purged"] = removed,
+        ["purged"] = removedNames.Count,
+        ["removed"] = removedNames,
       };
     });
   }

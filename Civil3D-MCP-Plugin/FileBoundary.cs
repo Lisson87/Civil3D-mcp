@@ -55,6 +55,13 @@ internal static class FileBoundary
     Encoding encoding,
     bool overwrite,
     params string[] allowedExtensions)
+    => WriteBytesAtomic(rawPath, encoding.GetBytes(content), overwrite, allowedExtensions);
+
+  public static string WriteBytesAtomic(
+    string rawPath,
+    byte[] content,
+    bool overwrite,
+    params string[] allowedExtensions)
   {
     var path = ResolveExportPath(rawPath, overwrite, allowedExtensions);
     var directory = Path.GetDirectoryName(path)
@@ -64,7 +71,7 @@ internal static class FileBoundary
     var tempPath = Path.Combine(directory, $".{Path.GetFileName(path)}.{Guid.NewGuid():N}.tmp");
     try
     {
-      File.WriteAllText(tempPath, content, encoding);
+      File.WriteAllBytes(tempPath, content);
       File.Move(tempPath, path, overwrite);
       return path;
     }

@@ -4,7 +4,20 @@ namespace Civil3DMcpPlugin;
 
 public static class CommandDispatcher
 {
-  public static Task<object?> DispatchAsync(string method, JsonObject? parameters, CancellationToken cancellationToken)
+  public static async Task<object?> DispatchAsync(string method, JsonObject? parameters, CancellationToken cancellationToken)
+  {
+    var started = System.Diagnostics.Stopwatch.GetTimestamp();
+    try
+    {
+      return await DispatchCoreAsync(method, parameters, cancellationToken);
+    }
+    finally
+    {
+      PerformanceTracker.Record(method, System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+    }
+  }
+
+  private static Task<object?> DispatchCoreAsync(string method, JsonObject? parameters, CancellationToken cancellationToken)
   {
   return method switch
   {
@@ -17,6 +30,16 @@ public static class CommandDispatcher
       "commitBatch" => BatchCommands.CommitBatchAsync(parameters),
       "rollbackBatch" => BatchCommands.RollbackBatchAsync(parameters),
       "getBatchStatus" => BatchCommands.GetBatchStatusAsync(parameters),
+      "runScript" => ScriptCommands.RunScriptAsync(parameters, cancellationToken),
+      "performanceStats" => PerformanceTracker.StatsAsync(parameters),
+      "previewPng" => PreviewCommands.PreviewPngAsync(parameters),
+      "buildWall" => BuildCommands.WallAsync(parameters),
+      "buildOpening" => BuildCommands.OpeningAsync(parameters),
+      "buildRoom" => BuildCommands.RoomAsync(parameters),
+      "buildAxesGrid" => BuildCommands.AxesGridAsync(parameters),
+      "buildDimensionChain" => BuildCommands.DimensionChainAsync(parameters),
+      "buildStair" => BuildCommands.StairAsync(parameters),
+      "buildFrame" => BuildCommands.FrameAsync(parameters),
       "getCoordinateSystemInfo" => CoordinateSystemCommands.GetCoordinateSystemInfoAsync(),
       "transformCoordinates" => CoordinateSystemCommands.TransformCoordinatesAsync(parameters),
       "corridorQcReportWorkflow" => WorkflowCommands.CorridorQcReportWorkflowAsync(parameters),
@@ -109,6 +132,49 @@ public static class CommandDispatcher
       "updateTextStyle" => TextStyleCommands.UpdateTextStyleAsync(parameters),
       "setCurrentTextStyle" => TextStyleCommands.SetCurrentTextStyleAsync(parameters),
       "editMText" => TextStyleCommands.EditMTextAsync(parameters),
+      "exportBlockAttributes" => DataExtractionCommands.ExportAttributesCsvAsync(parameters),
+      "createTable" => TableCommands.CreateTableAsync(parameters),
+      "readTable" => TableCommands.ReadTableAsync(parameters),
+      "setTableCell" => TableCommands.SetTableCellAsync(parameters),
+      "fillTable" => TableCommands.FillTableAsync(parameters),
+      "addTableRows" => TableCommands.AddTableRowsAsync(parameters),
+      "findReplaceText" => TextFindCommands.FindReplaceTextAsync(parameters),
+      "bomFromAttributes" => BomCommands.BomAsync(parameters),
+      "exportSummaryXlsx" => BomCommands.ExportSummaryXlsxAsync(parameters),
+      "saveLayerState" => LayerStateCommands.SaveLayerStateAsync(parameters),
+      "listLayerStates" => LayerStateCommands.ListLayerStatesAsync(parameters),
+      "restoreLayerState" => LayerStateCommands.RestoreLayerStateAsync(parameters),
+      "reloadXrefs" => ExternalCommands.ReloadXrefsAsync(parameters),
+      "detachXrefs" => ExternalCommands.DetachXrefsAsync(parameters),
+      "setRasterImageProperties" => ExternalCommands.SetImagePropertiesAsync(parameters),
+      "clipRasterImage" => ExternalCommands.ClipImageAsync(parameters),
+      "continueDimension" => AnnotationCommands.ContinueDimensionAsync(parameters),
+      "baselineDimension" => AnnotationCommands.BaselineDimensionAsync(parameters),
+      "ordinateDimension" => AnnotationCommands.OrdinateDimensionAsync(parameters),
+      "setPlotStyle" => PlotCommands.SetPlotStyleAsync(parameters),
+      "listPlotStyles" => PlotCommands.ListPlotStylesAsync(parameters),
+      "importDxf" => ExchangeCommands.ImportDxfAsync(parameters),
+      "saveAsDrawing" => ExchangeCommands.SaveAsAsync(parameters),
+      "exportSummaryCsv" => ExchangeCommands.ExportSummaryCsvAsync(parameters),
+      "auditFix" => ExchangeCommands.AuditFixAsync(parameters),
+      "saveView" => ViewCommands.SaveViewAsync(parameters),
+      "listViews" => ViewCommands.ListViewsAsync(parameters),
+      "restoreView" => ViewCommands.RestoreViewAsync(parameters),
+      "setViewDirection" => ViewCommands.SetViewDirectionAsync(parameters),
+      "sectionSolid" => SolidCommands.SectionSolidAsync(parameters),
+      "sliceSolid" => SolidCommands.SliceSolidAsync(parameters),
+      "checkSolidInterference" => SolidCommands.CheckInterferenceAsync(parameters),
+      "filletSolid" => SolidCommands.FilletSolidAsync(parameters),
+      "chamferSolid" => SolidCommands.ChamferSolidAsync(parameters),
+      "shellSolid" => SolidCommands.ShellSolidAsync(parameters),
+      "zoomExtents" => ViewCommands.ZoomExtentsAsync(parameters),
+      "zoomWindow" => ViewCommands.ZoomWindowAsync(parameters),
+      "zoomObjects" => ViewCommands.ZoomObjectsAsync(parameters),
+      "bindXrefs" => ExternalCommands.BindXrefsAsync(parameters),
+      "attachPdf" => ExternalCommands.AttachPdfAsync(parameters),
+      "clipPdf" => ExternalCommands.ClipPdfAsync(parameters),
+      "publishSinglePdf" => PlotCommands.PublishSinglePdfAsync(parameters),
+      "setAnnotationScale" => PlotCommands.SetAnnotationScaleAsync(parameters),
       "auditDrawing" => AuditCommands.AuditDrawingAsync(parameters),
       "listBlockDefinitions" => BlockCommands.ListBlockDefinitionsAsync(parameters),
       "insertBlock" => BlockCommands.InsertBlockAsync(parameters),

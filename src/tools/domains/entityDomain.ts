@@ -14,6 +14,7 @@ const ListEntitiesArgs = z.object({
 const GetEntityArgs = z.object({
   action: z.literal("get"),
   handle: z.string().min(1),
+  fields: z.array(z.string().min(1)).min(1).optional(),
 });
 
 const EraseEntitiesArgs = z.object({
@@ -72,7 +73,7 @@ export const ENTITY_DOMAIN_DEFINITION: DomainToolDefinition = {
       safeForRetry: true,
       pluginMethods: ["getEntity"],
       execute: async (args) => await withApplicationConnection(async (appClient) =>
-        await appClient.sendCommand("getEntity", { handle: args.handle })),
+        await appClient.sendCommand("getEntity", { handle: args.handle, fields: args.fields })),
     },
     erase: {
       action: "erase",
