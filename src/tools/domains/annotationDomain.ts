@@ -1,0 +1,451 @@
+import { z } from "zod";
+import { withApplicationConnection } from "../../utils/ConnectionManager.js";
+import type { DomainToolDefinition } from "../domainRuntime.js";
+
+const GenericResponseSchema = z.object({}).passthrough();
+
+const ListStylesArgs = z.object({ action: z.literal("list_styles") });
+
+const CreateStyleArgs = z.object({
+  action: z.literal("create_dimension_style"),
+  name: z.string().min(1),
+  textHeight: z.number().positive().optional(),
+  arrowSize: z.number().positive().optional(),
+  scale: z.number().positive().optional(),
+  decimals: z.number().int().min(0).max(8).optional(),
+  linearFactor: z.number().positive().optional(),
+  textAboveDimLine: z.boolean().optional(),
+  suppressTrailingZeros: z.boolean().optional(),
+  overwrite: z.boolean().optional(),
+});
+
+const UpdateStyleArgs = z.object({
+  action: z.literal("update_dimension_style"),
+  name: z.string().min(1),
+  textHeight: z.number().positive().optional(),
+  arrowSize: z.number().positive().optional(),
+  scale: z.number().positive().optional(),
+  decimals: z.number().int().min(0).max(8).optional(),
+  linearFactor: z.number().positive().optional(),
+  textAboveDimLine: z.boolean().optional(),
+  suppressTrailingZeros: z.boolean().optional(),
+});
+
+const SetCurrentStyleArgs = z.object({
+  action: z.literal("set_current_dimension_style"),
+  name: z.string().min(1),
+});
+
+const LinearArgs = z.object({
+  action: z.literal("dimension_linear"),
+  p1X: z.number(),
+  p1Y: z.number(),
+  p2X: z.number(),
+  p2Y: z.number(),
+  dimX: z.number(),
+  dimY: z.number(),
+  rotationDeg: z.number().optional(),
+  text: z.string().optional(),
+  style: z.string().optional(),
+  layer: z.string().optional(),
+});
+
+const AngularArgs = z.object({
+  action: z.literal("dimension_angular"),
+  mode: z.enum(["point3", "lines"]).optional(),
+  arcX: z.number(),
+  arcY: z.number(),
+  centerX: z.number().optional(),
+  centerY: z.number().optional(),
+  p1X: z.number().optional(),
+  p1Y: z.number().optional(),
+  p2X: z.number().optional(),
+  p2Y: z.number().optional(),
+  l1x1: z.number().optional(),
+  l1y1: z.number().optional(),
+  l1x2: z.number().optional(),
+  l1y2: z.number().optional(),
+  l2x1: z.number().optional(),
+  l2y1: z.number().optional(),
+  l2x2: z.number().optional(),
+  l2y2: z.number().optional(),
+  text: z.string().optional(),
+  style: z.string().optional(),
+  layer: z.string().optional(),
+});
+
+const DiameterArgs = z.object({
+  action: z.literal("dimension_diameter"),
+  handle: z.string().min(1),
+  chordAngleDeg: z.number().optional(),
+  leaderLength: z.number().nonnegative().optional(),
+  text: z.string().optional(),
+  style: z.string().optional(),
+  layer: z.string().optional(),
+});
+
+const MLeaderArgs = z.object({
+  action: z.literal("mleader"),
+  text: z.string().min(1),
+  arrowX: z.number(),
+  arrowY: z.number(),
+  textX: z.number(),
+  textY: z.number(),
+  textHeight: z.number().positive().optional(),
+  style: z.string().optional(),
+  layer: z.string().optional(),
+});
+
+const TextStyleListArgs = z.object({ action: z.literal("text_style_list") });
+
+const TextStyleCreateArgs = z.object({
+  action: z.literal("text_style_create"),
+  name: z.string().min(1),
+  textSize: z.number().nonnegative().optional(),
+  xScale: z.number().positive().optional(),
+  fileName: z.string().optional(),
+  bigFontFileName: z.string().optional(),
+  isVertical: z.boolean().optional(),
+  overwrite: z.boolean().optional(),
+});
+
+const TextStyleUpdateArgs = z.object({
+  action: z.literal("text_style_update"),
+  name: z.string().min(1),
+  textSize: z.number().nonnegative().optional(),
+  xScale: z.number().positive().optional(),
+  fileName: z.string().optional(),
+  bigFontFileName: z.string().optional(),
+  isVertical: z.boolean().optional(),
+});
+
+const TextStyleSetCurrentArgs = z.object({
+  action: z.literal("text_style_set_current"),
+  name: z.string().min(1),
+});
+
+const MTextEditArgs = z.object({
+  action: z.literal("mtext_edit"),
+  handle: z.string().min(1),
+  contents: z.string().optional(),
+  width: z.number().nonnegative().optional(),
+  textHeight: z.number().positive().optional(),
+  rotationDeg: z.number().optional(),
+  attachment: z.number().int().min(1).max(9).optional(),
+  style: z.string().optional(),
+});
+
+const annotationActionEnum = [
+  "list_styles",
+  "create_dimension_style",
+  "update_dimension_style",
+  "set_current_dimension_style",
+  "dimension_linear",
+  "dimension_angular",
+  "dimension_diameter",
+  "mleader",
+  "text_style_list",
+  "text_style_create",
+  "text_style_update",
+  "text_style_set_current",
+  "mtext_edit",
+] as const;
+
+const annotationInputShape = {
+  action: z.enum(annotationActionEnum),
+  name: z.string().optional(),
+  textHeight: z.number().positive().optional(),
+  arrowSize: z.number().positive().optional(),
+  scale: z.number().positive().optional(),
+  decimals: z.number().int().min(0).max(8).optional(),
+  linearFactor: z.number().positive().optional(),
+  textAboveDimLine: z.boolean().optional(),
+  suppressTrailingZeros: z.boolean().optional(),
+  overwrite: z.boolean().optional(),
+  p1X: z.number().optional(),
+  p1Y: z.number().optional(),
+  p2X: z.number().optional(),
+  p2Y: z.number().optional(),
+  dimX: z.number().optional(),
+  dimY: z.number().optional(),
+  rotationDeg: z.number().optional(),
+  text: z.string().optional(),
+  style: z.string().optional(),
+  layer: z.string().optional(),
+  mode: z.enum(["point3", "lines"]).optional(),
+  arcX: z.number().optional(),
+  arcY: z.number().optional(),
+  centerX: z.number().optional(),
+  centerY: z.number().optional(),
+  l1x1: z.number().optional(),
+  l1y1: z.number().optional(),
+  l1x2: z.number().optional(),
+  l1y2: z.number().optional(),
+  l2x1: z.number().optional(),
+  l2y1: z.number().optional(),
+  l2x2: z.number().optional(),
+  l2y2: z.number().optional(),
+  handle: z.string().optional(),
+  chordAngleDeg: z.number().optional(),
+  leaderLength: z.number().nonnegative().optional(),
+  arrowX: z.number().optional(),
+  arrowY: z.number().optional(),
+  textX: z.number().optional(),
+  textY: z.number().optional(),
+  textSize: z.number().optional(),
+  xScale: z.number().optional(),
+  fileName: z.string().optional(),
+  bigFontFileName: z.string().optional(),
+  isVertical: z.boolean().optional(),
+  contents: z.string().optional(),
+  attachment: z.number().int().min(1).max(9).optional(),
+};
+
+export const ANNOTATION_DOMAIN_DEFINITION: DomainToolDefinition = {
+  domain: "annotation",
+  actions: {
+    list_styles: {
+      action: "list_styles",
+      inputSchema: ListStylesArgs,
+      responseSchema: GenericResponseSchema,
+      capabilities: ["query", "inspect"],
+      requiresActiveDrawing: true,
+      safeForRetry: true,
+      pluginMethods: ["listDimensionStyles"],
+      execute: async () => await withApplicationConnection(async (appClient) =>
+        await appClient.sendCommand("listDimensionStyles", {})),
+    },
+    create_dimension_style: {
+      action: "create_dimension_style",
+      inputSchema: CreateStyleArgs,
+      responseSchema: GenericResponseSchema,
+      capabilities: ["create"],
+      requiresActiveDrawing: true,
+      safeForRetry: false,
+      pluginMethods: ["createDimensionStyle"],
+      execute: async (args) => await withApplicationConnection(async (appClient) =>
+        await appClient.sendCommand("createDimensionStyle", {
+          name: args.name,
+          textHeight: args.textHeight,
+          arrowSize: args.arrowSize,
+          scale: args.scale,
+          decimals: args.decimals,
+          linearFactor: args.linearFactor,
+          textAboveDimLine: args.textAboveDimLine,
+          suppressTrailingZeros: args.suppressTrailingZeros,
+          overwrite: args.overwrite,
+        })),
+    },
+    update_dimension_style: {
+      action: "update_dimension_style",
+      inputSchema: UpdateStyleArgs,
+      responseSchema: GenericResponseSchema,
+      capabilities: ["edit"],
+      requiresActiveDrawing: true,
+      safeForRetry: false,
+      pluginMethods: ["updateDimensionStyle"],
+      execute: async (args) => await withApplicationConnection(async (appClient) =>
+        await appClient.sendCommand("updateDimensionStyle", {
+          name: args.name,
+          textHeight: args.textHeight,
+          arrowSize: args.arrowSize,
+          scale: args.scale,
+          decimals: args.decimals,
+          linearFactor: args.linearFactor,
+          textAboveDimLine: args.textAboveDimLine,
+          suppressTrailingZeros: args.suppressTrailingZeros,
+        })),
+    },
+    set_current_dimension_style: {
+      action: "set_current_dimension_style",
+      inputSchema: SetCurrentStyleArgs,
+      responseSchema: GenericResponseSchema,
+      capabilities: ["edit", "manage"],
+      requiresActiveDrawing: true,
+      safeForRetry: false,
+      pluginMethods: ["setCurrentDimensionStyle"],
+      execute: async (args) => await withApplicationConnection(async (appClient) =>
+        await appClient.sendCommand("setCurrentDimensionStyle", { name: args.name })),
+    },
+    dimension_linear: {
+      action: "dimension_linear",
+      inputSchema: LinearArgs,
+      responseSchema: GenericResponseSchema,
+      capabilities: ["create"],
+      requiresActiveDrawing: true,
+      safeForRetry: false,
+      pluginMethods: ["createLinearDimension"],
+      execute: async (args) => await withApplicationConnection(async (appClient) =>
+        await appClient.sendCommand("createLinearDimension", {
+          p1X: args.p1X,
+          p1Y: args.p1Y,
+          p2X: args.p2X,
+          p2Y: args.p2Y,
+          dimX: args.dimX,
+          dimY: args.dimY,
+          rotationDeg: args.rotationDeg,
+          text: args.text,
+          style: args.style,
+          layer: args.layer,
+        })),
+    },
+    dimension_angular: {
+      action: "dimension_angular",
+      inputSchema: AngularArgs,
+      responseSchema: GenericResponseSchema,
+      capabilities: ["create"],
+      requiresActiveDrawing: true,
+      safeForRetry: false,
+      pluginMethods: ["createAngularDimension"],
+      execute: async (args) => await withApplicationConnection(async (appClient) =>
+        await appClient.sendCommand("createAngularDimension", {
+          mode: args.mode,
+          arcX: args.arcX,
+          arcY: args.arcY,
+          centerX: args.centerX,
+          centerY: args.centerY,
+          p1X: args.p1X,
+          p1Y: args.p1Y,
+          p2X: args.p2X,
+          p2Y: args.p2Y,
+          l1x1: args.l1x1,
+          l1y1: args.l1y1,
+          l1x2: args.l1x2,
+          l1y2: args.l1y2,
+          l2x1: args.l2x1,
+          l2y1: args.l2y1,
+          l2x2: args.l2x2,
+          l2y2: args.l2y2,
+          text: args.text,
+          style: args.style,
+          layer: args.layer,
+        })),
+    },
+    dimension_diameter: {
+      action: "dimension_diameter",
+      inputSchema: DiameterArgs,
+      responseSchema: GenericResponseSchema,
+      capabilities: ["create"],
+      requiresActiveDrawing: true,
+      safeForRetry: false,
+      pluginMethods: ["createDiameterDimension"],
+      execute: async (args) => await withApplicationConnection(async (appClient) =>
+        await appClient.sendCommand("createDiameterDimension", {
+          handle: args.handle,
+          chordAngleDeg: args.chordAngleDeg,
+          leaderLength: args.leaderLength,
+          text: args.text,
+          style: args.style,
+          layer: args.layer,
+        })),
+    },
+    mleader: {
+      action: "mleader",
+      inputSchema: MLeaderArgs,
+      responseSchema: GenericResponseSchema,
+      capabilities: ["create"],
+      requiresActiveDrawing: true,
+      safeForRetry: false,
+      pluginMethods: ["createMLeader"],
+      execute: async (args) => await withApplicationConnection(async (appClient) =>
+        await appClient.sendCommand("createMLeader", {
+          text: args.text,
+          arrowX: args.arrowX,
+          arrowY: args.arrowY,
+          textX: args.textX,
+          textY: args.textY,
+          textHeight: args.textHeight,
+          style: args.style,
+          layer: args.layer,
+        })),
+    },
+    text_style_list: {
+      action: "text_style_list",
+      inputSchema: TextStyleListArgs,
+      responseSchema: GenericResponseSchema,
+      capabilities: ["query", "inspect"],
+      requiresActiveDrawing: true,
+      safeForRetry: true,
+      pluginMethods: ["listTextStyles"],
+      execute: async () => await withApplicationConnection(async (appClient) =>
+        await appClient.sendCommand("listTextStyles", {})),
+    },
+    text_style_create: {
+      action: "text_style_create",
+      inputSchema: TextStyleCreateArgs,
+      responseSchema: GenericResponseSchema,
+      capabilities: ["create"],
+      requiresActiveDrawing: true,
+      safeForRetry: false,
+      pluginMethods: ["createTextStyle"],
+      execute: async (args) => await withApplicationConnection(async (appClient) =>
+        await appClient.sendCommand("createTextStyle", {
+          name: args.name,
+          textSize: args.textSize,
+          xScale: args.xScale,
+          fileName: args.fileName,
+          bigFontFileName: args.bigFontFileName,
+          isVertical: args.isVertical,
+          overwrite: args.overwrite,
+        })),
+    },
+    text_style_update: {
+      action: "text_style_update",
+      inputSchema: TextStyleUpdateArgs,
+      responseSchema: GenericResponseSchema,
+      capabilities: ["edit"],
+      requiresActiveDrawing: true,
+      safeForRetry: false,
+      pluginMethods: ["updateTextStyle"],
+      execute: async (args) => await withApplicationConnection(async (appClient) =>
+        await appClient.sendCommand("updateTextStyle", {
+          name: args.name,
+          textSize: args.textSize,
+          xScale: args.xScale,
+          fileName: args.fileName,
+          bigFontFileName: args.bigFontFileName,
+          isVertical: args.isVertical,
+        })),
+    },
+    text_style_set_current: {
+      action: "text_style_set_current",
+      inputSchema: TextStyleSetCurrentArgs,
+      responseSchema: GenericResponseSchema,
+      capabilities: ["edit", "manage"],
+      requiresActiveDrawing: true,
+      safeForRetry: false,
+      pluginMethods: ["setCurrentTextStyle"],
+      execute: async (args) => await withApplicationConnection(async (appClient) =>
+        await appClient.sendCommand("setCurrentTextStyle", { name: args.name })),
+    },
+    mtext_edit: {
+      action: "mtext_edit",
+      inputSchema: MTextEditArgs,
+      responseSchema: GenericResponseSchema,
+      capabilities: ["edit"],
+      requiresActiveDrawing: true,
+      safeForRetry: false,
+      pluginMethods: ["editMText"],
+      execute: async (args) => await withApplicationConnection(async (appClient) =>
+        await appClient.sendCommand("editMText", {
+          handle: args.handle,
+          contents: args.contents,
+          width: args.width,
+          textHeight: args.textHeight,
+          rotationDeg: args.rotationDeg,
+          attachment: args.attachment,
+          style: args.style,
+        })),
+    },
+  },
+  exposures: [
+    {
+      toolName: "civil3d_annotation",
+      displayName: "Civil 3D Annotation",
+      description: "Manages dimension and text styles, creates linear, angular and diameter dimensions, multileader notes, and edits MTEXT.",
+      inputShape: annotationInputShape,
+      supportedActions: [...annotationActionEnum],
+      resolveAction: (rawArgs) => ({ action: String(rawArgs.action ?? ""), args: rawArgs }),
+    },
+  ],
+};

@@ -41,6 +41,35 @@ const SetBlockAttributeArgs = z.object({
   value: z.string(),
 });
 
+const CreateFromObjectsArgs = z.object({
+  action: z.literal("create_from_objects"),
+  name: z.string().min(1),
+  handles: z.array(z.string().min(1)).min(1),
+  baseX: z.number(),
+  baseY: z.number(),
+  eraseSource: z.boolean().optional(),
+  insertReference: z.boolean().optional(),
+  layer: z.string().optional(),
+});
+
+const RedefineBlockArgs = z.object({
+  action: z.literal("redefine"),
+  name: z.string().min(1),
+  handles: z.array(z.string().min(1)).min(1),
+  baseX: z.number(),
+  baseY: z.number(),
+  eraseSource: z.boolean().optional(),
+});
+
+const WblockArgs = z.object({
+  action: z.literal("wblock"),
+  handles: z.array(z.string().min(1)).min(1),
+  baseX: z.number(),
+  baseY: z.number(),
+  path: z.string().min(1),
+  overwrite: z.boolean().optional(),
+});
+
 export const BLOCK_DOMAIN_DEFINITION: DomainToolDefinition = {
   domain: "block",
   actions: {
@@ -118,6 +147,59 @@ export const BLOCK_DOMAIN_DEFINITION: DomainToolDefinition = {
           value: args.value,
         })),
     },
+    create_from_objects: {
+      action: "create_from_objects",
+      inputSchema: CreateFromObjectsArgs,
+      responseSchema: GenericResponseSchema,
+      capabilities: ["create"],
+      requiresActiveDrawing: true,
+      safeForRetry: false,
+      pluginMethods: ["createBlockFromObjects"],
+      execute: async (args) => await withApplicationConnection(async (appClient) =>
+        await appClient.sendCommand("createBlockFromObjects", {
+          name: args.name,
+          handles: args.handles,
+          baseX: args.baseX,
+          baseY: args.baseY,
+          eraseSource: args.eraseSource,
+          insertReference: args.insertReference,
+          layer: args.layer,
+        })),
+    },
+    redefine: {
+      action: "redefine",
+      inputSchema: RedefineBlockArgs,
+      responseSchema: GenericResponseSchema,
+      capabilities: ["edit"],
+      requiresActiveDrawing: true,
+      safeForRetry: false,
+      pluginMethods: ["redefineBlock"],
+      execute: async (args) => await withApplicationConnection(async (appClient) =>
+        await appClient.sendCommand("redefineBlock", {
+          name: args.name,
+          handles: args.handles,
+          baseX: args.baseX,
+          baseY: args.baseY,
+          eraseSource: args.eraseSource,
+        })),
+    },
+    wblock: {
+      action: "wblock",
+      inputSchema: WblockArgs,
+      responseSchema: GenericResponseSchema,
+      capabilities: ["export", "create"],
+      requiresActiveDrawing: true,
+      safeForRetry: false,
+      pluginMethods: ["writeBlockFile"],
+      execute: async (args) => await withApplicationConnection(async (appClient) =>
+        await appClient.sendCommand("writeBlockFile", {
+          handles: args.handles,
+          baseX: args.baseX,
+          baseY: args.baseY,
+          path: args.path,
+          overwrite: args.overwrite,
+        })),
+    },
   },
   exposures: [
     {
@@ -125,8 +207,14 @@ export const BLOCK_DOMAIN_DEFINITION: DomainToolDefinition = {
       displayName: "Civil 3D Block",
       description: "Lists block definitions, inserts block references, explodes them and reads or edits their attributes.",
       inputShape: {
-        action: z.enum(["list", "insert", "explode", "attributes", "set_attribute"]),
+        action: z.enum(["list", "insert", "explode", "attributes", "set_attribute", "create_from_objects", "redefine", "wblock"]),
         name: z.string().optional(),
+        handles: z.array(z.string()).optional(),
+        baseX: z.number().optional(),
+        baseY: z.number().optional(),
+        insertReference: z.boolean().optional(),
+        path: z.string().optional(),
+        overwrite: z.boolean().optional(),
         x: z.number().optional(),
         y: z.number().optional(),
         z: z.number().optional(),
@@ -142,7 +230,7 @@ export const BLOCK_DOMAIN_DEFINITION: DomainToolDefinition = {
         tag: z.string().optional(),
         value: z.string().optional(),
       },
-      supportedActions: ["list", "insert", "explode", "attributes", "set_attribute"],
+      supportedActions: ["list", "insert", "explode", "attributes", "set_attribute", "create_from_objects", "redefine", "wblock"],
       resolveAction: (rawArgs) => ({ action: String(rawArgs.action ?? ""), args: rawArgs }),
     },
   ],

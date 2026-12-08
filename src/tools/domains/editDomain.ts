@@ -61,7 +61,83 @@ const OffsetArgs = z.object({
   sideY: z.number(),
 });
 
-const editActionEnum = ["move", "copy", "rotate", "scale", "mirror", "offset"] as const;
+const TrimArgs = z.object({
+  action: z.literal("trim"),
+  handles: z.array(z.string().min(1)).min(1),
+  boundaryHandles: z.array(z.string().min(1)).optional(),
+  pickX: z.number(),
+  pickY: z.number(),
+});
+
+const ExtendArgs = z.object({
+  action: z.literal("extend"),
+  handles: z.array(z.string().min(1)).min(1),
+  boundaryHandles: z.array(z.string().min(1)).optional(),
+  pickX: z.number(),
+  pickY: z.number(),
+});
+
+const FilletArgs = z.object({
+  action: z.literal("fillet"),
+  handle1: z.string().min(1),
+  handle2: z.string().min(1),
+  radius: z.number().positive(),
+  pick1X: z.number(),
+  pick1Y: z.number(),
+  pick2X: z.number(),
+  pick2Y: z.number(),
+  layer: z.string().optional(),
+});
+
+const ChamferArgs = z.object({
+  action: z.literal("chamfer"),
+  handle1: z.string().min(1),
+  handle2: z.string().min(1),
+  distance1: z.number().positive(),
+  distance2: z.number().positive().optional(),
+  pick1X: z.number(),
+  pick1Y: z.number(),
+  pick2X: z.number(),
+  pick2Y: z.number(),
+  layer: z.string().optional(),
+});
+
+const JoinArgs = z.object({
+  action: z.literal("join"),
+  handles: z.array(z.string().min(1)).min(1),
+  tolerance: z.number().positive().optional(),
+  layer: z.string().optional(),
+});
+
+const ArrayArgs = z.object({
+  action: z.literal("array"),
+  handles: z.array(z.string().min(1)).min(1),
+  mode: z.enum(["rectangular", "polar"]).optional(),
+  rows: z.number().int().min(1).optional(),
+  columns: z.number().int().min(1).optional(),
+  rowSpacing: z.number().optional(),
+  columnSpacing: z.number().optional(),
+  centerX: z.number().optional(),
+  centerY: z.number().optional(),
+  totalAngleDeg: z.number().optional(),
+  count: z.number().int().min(2).optional(),
+  layer: z.string().optional(),
+});
+
+const PolylineEditArgs = z.object({
+  action: z.literal("polyline"),
+  handle: z.string().min(1),
+  operation: z.enum(["list_vertices", "set_vertex", "add_vertex", "delete_vertex", "set_bulge", "set_width", "set_closed"]),
+  index: z.number().int().min(0).optional(),
+  x: z.number().optional(),
+  y: z.number().optional(),
+  bulge: z.number().optional(),
+  startWidth: z.number().nonnegative().optional(),
+  endWidth: z.number().nonnegative().optional(),
+  closed: z.boolean().optional(),
+});
+
+const editActionEnum = ["move", "copy", "rotate", "scale", "mirror", "offset", "trim", "extend", "fillet", "chamfer", "join", "array", "polyline"] as const;
 
 const editInputShape = {
   action: z.enum(editActionEnum),
@@ -84,6 +160,34 @@ const editInputShape = {
   distance: z.number().optional(),
   sideX: z.number().optional(),
   sideY: z.number().optional(),
+  boundaryHandles: z.array(z.string()).optional(),
+  pickX: z.number().optional(),
+  pickY: z.number().optional(),
+  handle1: z.string().optional(),
+  handle2: z.string().optional(),
+  radius: z.number().optional(),
+  pick1X: z.number().optional(),
+  pick1Y: z.number().optional(),
+  pick2X: z.number().optional(),
+  pick2Y: z.number().optional(),
+  distance1: z.number().optional(),
+  distance2: z.number().optional(),
+  tolerance: z.number().optional(),
+  mode: z.enum(["rectangular", "polar"]).optional(),
+  rows: z.number().int().min(1).optional(),
+  columns: z.number().int().min(1).optional(),
+  rowSpacing: z.number().optional(),
+  columnSpacing: z.number().optional(),
+  centerX: z.number().optional(),
+  centerY: z.number().optional(),
+  totalAngleDeg: z.number().optional(),
+  handle: z.string().optional(),
+  operation: z.enum(["list_vertices", "set_vertex", "add_vertex", "delete_vertex", "set_bulge", "set_width", "set_closed"]).optional(),
+  index: z.number().int().min(0).optional(),
+  bulge: z.number().optional(),
+  startWidth: z.number().nonnegative().optional(),
+  endWidth: z.number().nonnegative().optional(),
+  layer: z.string().optional(),
 };
 
 export const EDIT_DOMAIN_DEFINITION: DomainToolDefinition = {
@@ -200,12 +304,144 @@ export const EDIT_DOMAIN_DEFINITION: DomainToolDefinition = {
           sideY: args.sideY,
         })),
     },
+    trim: {
+      action: "trim",
+      inputSchema: TrimArgs,
+      responseSchema: GenericResponseSchema,
+      capabilities: ["edit"],
+      requiresActiveDrawing: true,
+      safeForRetry: false,
+      pluginMethods: ["trimEntities"],
+      execute: async (args) => await withApplicationConnection(async (appClient) =>
+        await appClient.sendCommand("trimEntities", {
+          handles: args.handles,
+          boundaryHandles: args.boundaryHandles,
+          pickX: args.pickX,
+          pickY: args.pickY,
+        })),
+    },
+    extend: {
+      action: "extend",
+      inputSchema: ExtendArgs,
+      responseSchema: GenericResponseSchema,
+      capabilities: ["edit"],
+      requiresActiveDrawing: true,
+      safeForRetry: false,
+      pluginMethods: ["extendEntities"],
+      execute: async (args) => await withApplicationConnection(async (appClient) =>
+        await appClient.sendCommand("extendEntities", {
+          handles: args.handles,
+          boundaryHandles: args.boundaryHandles,
+          pickX: args.pickX,
+          pickY: args.pickY,
+        })),
+    },
+    fillet: {
+      action: "fillet",
+      inputSchema: FilletArgs,
+      responseSchema: GenericResponseSchema,
+      capabilities: ["edit", "create"],
+      requiresActiveDrawing: true,
+      safeForRetry: false,
+      pluginMethods: ["filletEntities"],
+      execute: async (args) => await withApplicationConnection(async (appClient) =>
+        await appClient.sendCommand("filletEntities", {
+          handle1: args.handle1,
+          handle2: args.handle2,
+          radius: args.radius,
+          pick1X: args.pick1X,
+          pick1Y: args.pick1Y,
+          pick2X: args.pick2X,
+          pick2Y: args.pick2Y,
+          layer: args.layer,
+        })),
+    },
+    chamfer: {
+      action: "chamfer",
+      inputSchema: ChamferArgs,
+      responseSchema: GenericResponseSchema,
+      capabilities: ["edit", "create"],
+      requiresActiveDrawing: true,
+      safeForRetry: false,
+      pluginMethods: ["chamferEntities"],
+      execute: async (args) => await withApplicationConnection(async (appClient) =>
+        await appClient.sendCommand("chamferEntities", {
+          handle1: args.handle1,
+          handle2: args.handle2,
+          distance1: args.distance1,
+          distance2: args.distance2,
+          pick1X: args.pick1X,
+          pick1Y: args.pick1Y,
+          pick2X: args.pick2X,
+          pick2Y: args.pick2Y,
+          layer: args.layer,
+        })),
+    },
+    join: {
+      action: "join",
+      inputSchema: JoinArgs,
+      responseSchema: GenericResponseSchema,
+      capabilities: ["edit", "create"],
+      requiresActiveDrawing: true,
+      safeForRetry: false,
+      pluginMethods: ["joinEntities"],
+      execute: async (args) => await withApplicationConnection(async (appClient) =>
+        await appClient.sendCommand("joinEntities", {
+          handles: args.handles,
+          tolerance: args.tolerance,
+          layer: args.layer,
+        })),
+    },
+    array: {
+      action: "array",
+      inputSchema: ArrayArgs,
+      responseSchema: GenericResponseSchema,
+      capabilities: ["create", "edit"],
+      requiresActiveDrawing: true,
+      safeForRetry: false,
+      pluginMethods: ["arrayEntities"],
+      execute: async (args) => await withApplicationConnection(async (appClient) =>
+        await appClient.sendCommand("arrayEntities", {
+          handles: args.handles,
+          mode: args.mode,
+          rows: args.rows,
+          columns: args.columns,
+          rowSpacing: args.rowSpacing,
+          columnSpacing: args.columnSpacing,
+          centerX: args.centerX,
+          centerY: args.centerY,
+          totalAngleDeg: args.totalAngleDeg,
+          count: args.count,
+          layer: args.layer,
+        })),
+    },
+    polyline: {
+      action: "polyline",
+      inputSchema: PolylineEditArgs,
+      responseSchema: GenericResponseSchema,
+      capabilities: ["edit"],
+      requiresActiveDrawing: true,
+      safeForRetry: false,
+      pluginMethods: ["editPolyline"],
+      execute: async (args) => await withApplicationConnection(async (appClient) =>
+        await appClient.sendCommand("editPolyline", {
+          handle: args.handle,
+          operation: args.operation,
+          index: args.index,
+          x: args.x,
+          y: args.y,
+          bulge: args.bulge,
+          startWidth: args.startWidth,
+          endWidth: args.endWidth,
+          closed: args.closed,
+        })),
+    },
   },
   exposures: [
     {
       toolName: "civil3d_edit",
       displayName: "Civil 3D Edit",
-      description: "Transforms model-space entities: move, copy, rotate, scale, mirror and offset.",
+      description: "Transforms model-space entities: move, copy, rotate, scale, mirror, offset, trim, extend, fillet, chamfer, join, array and polyline vertex editing.",
       inputShape: editInputShape,
       supportedActions: [...editActionEnum],
       resolveAction: (rawArgs) => ({ action: String(rawArgs.action ?? ""), args: rawArgs }),

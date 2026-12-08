@@ -38,6 +38,11 @@ import { SELECTION_DOMAIN_DEFINITION } from "./domains/selectionDomain.js";
 import { EDIT_DOMAIN_DEFINITION } from "./domains/editDomain.js";
 import { AUDIT_DOMAIN_DEFINITION } from "./domains/auditDomain.js";
 import { BLOCK_DOMAIN_DEFINITION } from "./domains/blockDomain.js";
+import { SOLID_DOMAIN_DEFINITION } from "./domains/solidDomain.js";
+import { ANNOTATION_DOMAIN_DEFINITION } from "./domains/annotationDomain.js";
+import { EXTERNAL_DOMAIN_DEFINITION } from "./domains/externalDomain.js";
+import { SHEET_DOMAIN_DEFINITION } from "./domains/sheetDomain.js";
+import { UTILITY_DOMAIN_DEFINITION } from "./domains/utilityDomain.js";
 import { DRAWING_RUNTIME_DOMAIN_DEFINITION } from "./domains/drawingRuntimeDomain.js";
 import { COORDINATE_SYSTEM_DOMAIN_DEFINITION } from "./domains/coordinateSystemDomain.js";
 import { JOB_DOMAIN_DEFINITION } from "./domains/jobDomain.js";
@@ -78,6 +83,11 @@ export const MIGRATED_DOMAIN_DEFINITIONS = [
   EDIT_DOMAIN_DEFINITION,
   AUDIT_DOMAIN_DEFINITION,
   BLOCK_DOMAIN_DEFINITION,
+  SOLID_DOMAIN_DEFINITION,
+  ANNOTATION_DOMAIN_DEFINITION,
+  EXTERNAL_DOMAIN_DEFINITION,
+  SHEET_DOMAIN_DEFINITION,
+  UTILITY_DOMAIN_DEFINITION,
   DRAWING_RUNTIME_DOMAIN_DEFINITION,
   COORDINATE_SYSTEM_DOMAIN_DEFINITION,
   JOB_DOMAIN_DEFINITION,

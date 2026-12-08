@@ -67,10 +67,45 @@ civil3d-mcp <-- JSON-RPC/TCP :8080 --> Civil3DMcpPlugin.dll --> Civil 3D 2026 AP
 | `civil3d_entity` | `list`, `get`, `erase`, `set_properties` |
 | `civil3d_layer` | `list`, `create`, `set_current`, `set_properties`, `rename`, `delete`, `move_entities` |
 | `civil3d_hatch` | `create`, `update` |
-| `civil3d_block` | `list`, `insert`, `explode`, `attributes`, `set_attribute` |
+| `civil3d_geometry` | `create_line_segment`, `create_polyline`, `create_3dpolyline`, `create_text`, `create_mtext`, `create_circle`, `create_arc`, `create_ellipse`, `create_spline`, `create_polygon`, `create_rectangle`, `create_point`, `create_region`, `create_dimension`, `cogo_*` |
+| `civil3d_block` | `list`, `insert`, `explode`, `attributes`, `set_attribute`, `create_from_objects`, `redefine`, `wblock` |
+| `civil3d_external` | `xref_attach`, `list_xrefs`, `image_attach` |
+| `civil3d_sheet` | `layout_list`, `layout_create`, `layout_copy`, `viewport_create` |
+| `civil3d_utility` | `match_properties`, `linetype_list`, `linetype_load`, `linetype_create`, `layer_isolate`, `layer_show_all`, `measure`, `overkill`, `purge`, `dxf_out` |
+| `civil3d_solid` | `create_box`, `create_cylinder`, `create_sphere`, `create_torus`, `create_wedge`, `create_pyramid`, `extrude`, `revolve`, `sweep`, `loft`, `boolean`, `mass_properties` |
 | `civil3d_selection` | `select` (окно/пересечение, фильтры по типу и слою) |
-| `civil3d_edit` | `move`, `copy`, `rotate`, `scale`, `mirror`, `offset` |
+| `civil3d_edit` | `move`, `copy`, `rotate`, `scale`, `mirror`, `offset`, `trim`, `extend`, `fillet`, `chamfer`, `join`, `array`, `polyline` |
+| `civil3d_annotation` | `list_styles`, `create_dimension_style`, `update_dimension_style`, `set_current_dimension_style`, `dimension_linear`, `dimension_angular`, `dimension_diameter`, `mleader`, `text_style_list`, `text_style_create`, `text_style_update`, `text_style_set_current`, `mtext_edit` |
 | `civil3d_audit` | `run` |
+
+### Правка и аннотации
+
+- **Подрезка и удлинение** (`trim`, `extend`) — линии и открытые полилинии; точка `pickX/pickY` задаёт удаляемую или продлеваемую сторону, у полилинии при вырезании середины остаются две части.
+- **Скругление и фаска** (`fillet`, `chamfer`) — между двумя линиями, с указанием точек выбора стороны.
+- **Соединение** (`join`) — линии и дуги в одну полилинию (дуги сохраняются как bulge-сегменты).
+- **Массив** (`array`) — прямоугольный (`rows`/`columns`/`rowSpacing`/`columnSpacing`) и круговой (`centerX`/`centerY`/`count`/`totalAngleDeg`).
+- **Стили размеров** — `create_dimension_style` задаёт `textHeight`, `arrowSize`, `scale`, `decimals`, `linearFactor`, `suppressTrailingZeros`. Для чертежа в метрах с подписями в мм ставьте `linearFactor: 1000` — это заменяет ручную подмену текста.
+- **Размеры** — `dimension_linear` (без `rotationDeg` — выровненный), `dimension_angular` (`mode: point3` или `lines`), `dimension_diameter` (по handle окружности/дуги).
+- **Выноски** — `mleader`: текст, точка стрелки и точка текста.
+- **Вершины полилинии** — `polyline` в `civil3d_edit`: `list_vertices`, `set_vertex`, `add_vertex`, `delete_vertex`, `set_bulge`, `set_width`, `set_closed`.
+- **Стили текста** — `text_style_list`, `text_style_create`, `text_style_update`, `text_style_set_current` (`textSize`, `xScale`, SHX `fileName`, `bigFontFileName`, `isVertical`).
+- **MText** — `mtext_edit`: содержимое, ширина, высота, поворот, привязка 1–9, стиль.
+- **Новые примитивы** — `create_ellipse`, `create_spline` (только открытый), `create_polygon` (`sides`, `inscribed`), `create_rectangle`, `create_point`, `create_region` (область из замкнутых кривых).
+
+Ограничение версии: `trim`/`extend` работают с `LINE` и открытыми `POLYLINE` (только прямые сегменты); `fillet`/`chamfer` — с `LINE` и терминальным сегментом `POLYLINE`; `boundary` по точке не реализован (в API нет `TraceBoundary`) — вместо него `create_region` по готовым замкнутым кривым.
+
+### Подложки, листы и утилиты
+
+- **Внешние данные** — `xref_attach` (DWG-ссылка с масштабом и поворотом), `list_xrefs` (статус и путь), `image_attach` (PNG/JPG/BMP/TIF с масштабом и поворотом).
+- **Листы** — `layout_list`, `layout_create`, `layout_copy`, `viewport_create` (положение, размер, `viewCenter`, `scale`, `locked`).
+- **Печать** — `page_setup` (устройство, формат, единицы, поворот, область печати), `plot_to_pdf` (один лист в PDF), `publish_pdf` (несколько листов, по файлу на лист). `dryRun: true` проверяет настройки через `PlotInfoValidator` без создания файла.
+- **Блоки** — `create_from_objects` (определение из выделенных объектов), `redefine` (переопределение содержимого), `wblock` (запись выделенного в отдельный DWG).
+- **Свойства и слои** — `match_properties` с образца (цвет, тип линии, вес, масштаб, опционально слой), `linetype_list`/`linetype_load`/`linetype_create` (штриховые и осевые), `layer_isolate`, `layer_show_all`.
+- **Измерения и очистка** — `measure` (длина, площадь, периметр/окружность), `overkill` (удаление дубликатов линий и окружностей), `purge` (неиспользуемые слои, типы линий, стили, блоки), `dxf_out` (экспорт всего чертежа в DXF).
+
+Все файловые пути проходят проверку корней `CIVIL3D_FILE_ROOTS` / `CIVIL3D_IMPORT_ROOTS` / `CIVIL3D_EXPORT_ROOTS` и списка расширений.
+
+Пока не реализовано: PDF-подложки и обрезка подложек (`clip`), импорт DXF участка, масштаб аннотаций, сохранённые виды и зум. Печать сделана по одному PDF на лист: `publish_pdf` не собирает многостраничный PDF (для этого нужен отдельный проход через `Publisher` и DSD-файл).
 
 Примитивы: `createCircle`, `createArc` (в градусах), `createDimension` (выровненный, повёрнутый, радиальный, с переопределением текста), `createLineSegment`.
 
@@ -154,8 +189,9 @@ npm run package:claude
 ## Возможности
 
 - **Компактная поверхность по умолчанию** — 37 доменных инструментов; все действия доступны через `action`, специализированные имена-алиасы включаются отдельно
-- **Черчение и правка** — линии, полилинии, окружности, дуги, текст, размеры, штриховки, блоки (вставка, разбиение, атрибуты), слои, перемещение, копирование, поворот, масштаб, зеркало, смещение
+- **Черчение и правка** — линии, полилинии, окружности, дуги, текст, размеры, штриховки, блоки (вставка, разбиение, атрибуты), слои, подрезка/удлинение/скругление/фаска/соединение/массив, перемещение, копирование, поворот, масштаб, зеркало, смещение
 - **Чтение геометрии** — габариты, вершины, вставки блоков, атрибуты, выделение окном и пересечением
+- **3D-тела** — параллелепипед, цилиндр/конус, сфера, тор, клин, пирамида; выдавливание профиля, вращение, сдвиг по траектории, лофт, объединение/вычитание/пересечение, объём и центр тяжести
 - **Аудит чертежа** — дубликаты, нулевые линии, незамкнутые контуры, объекты на слое `0`, некорректные штриховки
 - **Справка Autodesk в чате** — темы из локальной справки с скриншотами, диаграммами, цитатами и учебными видео Civil 3D
 - **Нативные рабочие процессы** — контроль коридора, сравнение поверхностей, старт проекта, преобразование площадок, выпуск листов, общие данные, гидрология

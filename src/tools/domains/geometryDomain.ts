@@ -124,6 +124,60 @@ const CreateDimensionArgs = z.object({
   leaderLength: z.number().optional(),
 });
 
+const ExtrasPoint = z.object({ x: z.number(), y: z.number(), z: z.number().optional() });
+
+const EllipseArgs = z.object({
+  action: z.literal("create_ellipse"),
+  x: z.number(),
+  y: z.number(),
+  z: z.number().optional(),
+  majorRadius: z.number().positive(),
+  minorRadius: z.number().positive(),
+  rotationDeg: z.number().optional(),
+  layer: z.string().optional(),
+});
+
+const SplineArgs = z.object({
+  action: z.literal("create_spline"),
+  points: z.array(ExtrasPoint).min(2),
+  closed: z.boolean().optional(),
+  layer: z.string().optional(),
+});
+
+const PolygonArgs = z.object({
+  action: z.literal("create_polygon"),
+  x: z.number(),
+  y: z.number(),
+  radius: z.number().positive(),
+  sides: z.number().int().min(3).max(128).optional(),
+  rotationDeg: z.number().optional(),
+  inscribed: z.boolean().optional(),
+  layer: z.string().optional(),
+});
+
+const RectangleArgs = z.object({
+  action: z.literal("create_rectangle"),
+  x1: z.number(),
+  y1: z.number(),
+  x2: z.number(),
+  y2: z.number(),
+  layer: z.string().optional(),
+});
+
+const PointArgs = z.object({
+  action: z.literal("create_point"),
+  x: z.number(),
+  y: z.number(),
+  z: z.number().optional(),
+  layer: z.string().optional(),
+});
+
+const RegionArgs = z.object({
+  action: z.literal("create_region"),
+  handles: z.array(z.string().min(1)).min(1),
+  layer: z.string().optional(),
+});
+
 const geometryActionEnum = [
   "cogo_inverse",
   "cogo_direction_distance",
@@ -137,6 +191,12 @@ const geometryActionEnum = [
   "create_circle",
   "create_arc",
   "create_dimension",
+  "create_ellipse",
+  "create_spline",
+  "create_polygon",
+  "create_rectangle",
+  "create_point",
+  "create_region",
 ] as const;
 
 const geometryInputShape = {
@@ -187,6 +247,11 @@ const geometryInputShape = {
   chordX: z.number().optional(),
   chordY: z.number().optional(),
   leaderLength: z.number().optional(),
+  majorRadius: z.number().optional(),
+  minorRadius: z.number().optional(),
+  sides: z.number().int().min(3).max(128).optional(),
+  inscribed: z.boolean().optional(),
+  handles: z.array(z.string()).optional(),
 };
 
 export const GEOMETRY_DOMAIN_DEFINITION: DomainToolDefinition = {
@@ -396,6 +461,106 @@ export const GEOMETRY_DOMAIN_DEFINITION: DomainToolDefinition = {
           chordX: args.chordX,
           chordY: args.chordY,
           leaderLength: args.leaderLength,
+        })),
+    },
+    create_ellipse: {
+      action: "create_ellipse",
+      inputSchema: EllipseArgs,
+      responseSchema: GenericResponseSchema,
+      capabilities: ["create"],
+      requiresActiveDrawing: true,
+      safeForRetry: false,
+      pluginMethods: ["createEllipse"],
+      execute: async (args) => await withApplicationConnection(async (appClient) =>
+        await appClient.sendCommand("createEllipse", {
+          x: args.x,
+          y: args.y,
+          z: args.z,
+          majorRadius: args.majorRadius,
+          minorRadius: args.minorRadius,
+          rotationDeg: args.rotationDeg,
+          layer: args.layer,
+        })),
+    },
+    create_spline: {
+      action: "create_spline",
+      inputSchema: SplineArgs,
+      responseSchema: GenericResponseSchema,
+      capabilities: ["create"],
+      requiresActiveDrawing: true,
+      safeForRetry: false,
+      pluginMethods: ["createSpline"],
+      execute: async (args) => await withApplicationConnection(async (appClient) =>
+        await appClient.sendCommand("createSpline", {
+          points: args.points,
+          closed: args.closed,
+          layer: args.layer,
+        })),
+    },
+    create_polygon: {
+      action: "create_polygon",
+      inputSchema: PolygonArgs,
+      responseSchema: GenericResponseSchema,
+      capabilities: ["create"],
+      requiresActiveDrawing: true,
+      safeForRetry: false,
+      pluginMethods: ["createPolygon"],
+      execute: async (args) => await withApplicationConnection(async (appClient) =>
+        await appClient.sendCommand("createPolygon", {
+          x: args.x,
+          y: args.y,
+          radius: args.radius,
+          sides: args.sides,
+          rotationDeg: args.rotationDeg,
+          inscribed: args.inscribed,
+          layer: args.layer,
+        })),
+    },
+    create_rectangle: {
+      action: "create_rectangle",
+      inputSchema: RectangleArgs,
+      responseSchema: GenericResponseSchema,
+      capabilities: ["create"],
+      requiresActiveDrawing: true,
+      safeForRetry: false,
+      pluginMethods: ["createRectangle"],
+      execute: async (args) => await withApplicationConnection(async (appClient) =>
+        await appClient.sendCommand("createRectangle", {
+          x1: args.x1,
+          y1: args.y1,
+          x2: args.x2,
+          y2: args.y2,
+          layer: args.layer,
+        })),
+    },
+    create_point: {
+      action: "create_point",
+      inputSchema: PointArgs,
+      responseSchema: GenericResponseSchema,
+      capabilities: ["create"],
+      requiresActiveDrawing: true,
+      safeForRetry: false,
+      pluginMethods: ["createPoint"],
+      execute: async (args) => await withApplicationConnection(async (appClient) =>
+        await appClient.sendCommand("createPoint", {
+          x: args.x,
+          y: args.y,
+          z: args.z,
+          layer: args.layer,
+        })),
+    },
+    create_region: {
+      action: "create_region",
+      inputSchema: RegionArgs,
+      responseSchema: GenericResponseSchema,
+      capabilities: ["create"],
+      requiresActiveDrawing: true,
+      safeForRetry: false,
+      pluginMethods: ["createRegion"],
+      execute: async (args) => await withApplicationConnection(async (appClient) =>
+        await appClient.sendCommand("createRegion", {
+          handles: args.handles,
+          layer: args.layer,
         })),
     },
   },
