@@ -15,6 +15,12 @@ public static class EditCommands
     var crossing = PluginRuntime.GetOptionalBool(parameters, "crossing") ?? false;
     var filterType = PluginRuntime.GetOptionalString(parameters, "filterType");
     var filterLayer = PluginRuntime.GetOptionalString(parameters, "filterLayer");
+    var textContains = PluginRuntime.GetOptionalString(parameters, "textContains");
+    var minLength = PluginRuntime.GetOptionalDouble(parameters, "minLength");
+    var maxLength = PluginRuntime.GetOptionalDouble(parameters, "maxLength");
+    var minArea = PluginRuntime.GetOptionalDouble(parameters, "minArea");
+    var maxArea = PluginRuntime.GetOptionalDouble(parameters, "maxArea");
+    var apply = PluginRuntime.GetOptionalBool(parameters, "apply") ?? false;
     var limit = PluginRuntime.GetOptionalInt(parameters, "limit") ?? 1000;
     if (limit < 1) limit = 1;
     if (limit > 5000) limit = 5000;
@@ -31,6 +37,7 @@ public static class EditCommands
       var maxY = hasWindow ? Math.Max(windowY1!.Value, windowY2!.Value) : 0;
 
       var selected = new List<Dictionary<string, object?>>();
+      var matchedIds = new List<ObjectId>();
       var total = 0;
 
       foreach (ObjectId objectId in modelSpace)
@@ -77,7 +84,65 @@ public static class EditCommands
           }
         }
 
+        if (!string.IsNullOrWhiteSpace(textContains))
+        {
+          var content = entity switch
+          {
+            DBText text => text.TextString,
+            MText mtext => mtext.Contents,
+            _ => null,
+          };
+
+          if (content == null || content.IndexOf(textContains!, StringComparison.OrdinalIgnoreCase) < 0)
+          {
+            continue;
+          }
+        }
+
+        if (minLength.HasValue || maxLength.HasValue)
+        {
+          var length = EntityLength(entity);
+          if (!length.HasValue)
+          {
+            continue;
+          }
+
+          if (minLength.HasValue && length.Value < minLength.Value)
+          {
+            continue;
+          }
+
+          if (maxLength.HasValue && length.Value > maxLength.Value)
+          {
+            continue;
+          }
+        }
+
+        if (minArea.HasValue || maxArea.HasValue)
+        {
+          var area = EntityArea(entity);
+          if (!area.HasValue)
+          {
+            continue;
+          }
+
+          if (minArea.HasValue && area.Value < minArea.Value)
+          {
+            continue;
+          }
+
+          if (maxArea.HasValue && area.Value > maxArea.Value)
+          {
+            continue;
+          }
+        }
+
         total++;
+        if (matchedIds.Count < limit)
+        {
+          matchedIds.Add(objectId);
+        }
+
         if (selected.Count < limit)
         {
           selected.Add(new Dictionary<string, object?>
@@ -89,15 +154,39 @@ public static class EditCommands
         }
       }
 
+      if (apply && matchedIds.Count > 0)
+      {
+        doc.Editor.SetImpliedSelection(matchedIds.ToArray());
+      }
+
       return new Dictionary<string, object?>
       {
         ["totalCount"] = total,
         ["returnedCount"] = selected.Count,
         ["limited"] = total > selected.Count,
+        ["applied"] = apply && matchedIds.Count > 0,
         ["entities"] = selected,
       };
     });
   }
+
+  private static double? EntityLength(Entity entity) => entity switch
+  {
+    Line line => line.Length,
+    Arc arc => arc.Length,
+    Circle circle => circle.Circumference,
+    Polyline polyline => polyline.Length,
+    _ => null,
+  };
+
+  private static double? EntityArea(Entity entity) => entity switch
+  {
+    Circle circle => circle.Area,
+    Hatch hatch => hatch.Area,
+    Region region => region.Area,
+    Polyline polyline when polyline.Closed => polyline.Area,
+    _ => null,
+  };
 
   public static Task<object?> MoveEntitiesAsync(JsonObject? parameters)
   {

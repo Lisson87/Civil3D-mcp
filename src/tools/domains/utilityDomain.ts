@@ -79,6 +79,7 @@ const SaveAsArgs = z.object({
   action: z.literal("save_as"),
   path: z.string().min(1),
   overwrite: z.boolean().optional(),
+  version: z.enum(["current", "2018", "2013", "2010", "2007", "2000"]).optional(),
 });
 
 const ExportSummaryArgs = z.object({
@@ -185,6 +186,7 @@ const utilityInputShape = {
   limit: z.number().int().positive().max(20000).optional(),
   overwrite: z.boolean().optional(),
   blockName: z.string().optional(),
+  version: z.enum(["current", "2018", "2013", "2010", "2007", "2000"]).optional(),
   x: z.number().optional(),
   y: z.number().optional(),
   z: z.number().optional(),
@@ -412,6 +414,7 @@ export const UTILITY_DOMAIN_DEFINITION: DomainToolDefinition = {
         await appClient.sendCommand("saveAsDrawing", {
           path: args.path,
           overwrite: args.overwrite,
+          version: args.version,
         })),
     },
     export_summary_csv: {

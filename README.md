@@ -68,12 +68,12 @@ civil3d-mcp <-- JSON-RPC/TCP :8080 --> Civil3DMcpPlugin.dll --> Civil 3D 2026 AP
 | `civil3d_layer` | `list`, `create`, `set_current`, `set_properties`, `rename`, `delete`, `move_entities` |
 | `civil3d_hatch` | `create`, `update` |
 | `civil3d_geometry` | `create_line_segment`, `create_polyline`, `create_3dpolyline`, `create_text`, `create_mtext`, `create_circle`, `create_arc`, `create_ellipse`, `create_spline`, `create_polygon`, `create_rectangle`, `create_point`, `create_region`, `create_dimension`, `cogo_*` |
-| `civil3d_block` | `list`, `insert`, `explode`, `attributes`, `set_attribute`, `create_from_objects`, `redefine`, `wblock` |
+| `civil3d_block` | `list`, `insert`, `explode`, `attributes`, `set_attribute`, `create_from_objects`, `redefine`, `wblock`, `dyn_properties`, `dyn_set` |
 | `civil3d_external` | `xref_attach`, `list_xrefs`, `xref_reload`, `xref_detach`, `xref_bind`, `image_attach`, `image_properties`, `image_clip`, `pdf_attach`, `pdf_clip` |
-| `civil3d_sheet` | `layout_list`, `layout_create`, `layout_copy`, `viewport_create`, `page_setup`, `plot_to_pdf`, `preview_png`, `publish_pdf`, `publish_single_pdf`, `plot_style_set`, `plot_style_list` |
+| `civil3d_sheet` | `layout_list`, `layout_create`, `layout_copy`, `viewport_create`, `page_setup`, `plot_to_pdf`, `preview_png`, `publish_pdf`, `publish_single_pdf`, `plot_style_set`, `plot_style_list`, `sheets_from_frames`, `validate_sheet` |
 | `civil3d_utility` | `match_properties`, `linetype_list`, `linetype_load`, `linetype_create`, `layer_isolate`, `layer_show_all`, `layer_state_save`, `layer_state_list`, `layer_state_restore`, `measure`, `overkill`, `purge`, `dxf_out`, `import_dxf`, `save_as`, `export_summary_csv`, `export_summary_xlsx`, `bom_from_attributes`, `audit_fix`, `view_save`, `view_list`, `view_restore`, `view_3d`, `zoom_extents`, `zoom_window`, `zoom_objects`, `export_attributes_csv` |
 | `civil3d_solid` | `create_box`, `create_cylinder`, `create_sphere`, `create_torus`, `create_wedge`, `create_pyramid`, `extrude`, `revolve`, `sweep`, `loft`, `boolean`, `mass_properties`, `section`, `slice`, `interference`, `solid_fillet`, `solid_chamfer`, `solid_shell` |
-| `civil3d_selection` | `select` (окно/пересечение, фильтры по типу и слою) |
+| `civil3d_selection` | `select` (окно/пересечение, тип, слой, текст, длина, площадь, подсветка через `apply`) |
 | `civil3d_edit` | `move`, `copy`, `rotate`, `scale`, `mirror`, `offset`, `trim`, `extend`, `fillet`, `chamfer`, `join`, `array`, `polyline` |
 | `civil3d_annotation` | `list_styles`, `create_dimension_style`, `update_dimension_style`, `set_current_dimension_style`, `dimension_linear`, `dimension_angular`, `dimension_diameter`, `dimension_continue`, `dimension_baseline`, `dimension_ordinate`, `mleader`, `text_style_list`, `text_style_create`, `text_style_update`, `text_style_set_current`, `mtext_edit`, `table_create`, `table_read`, `table_set_cell`, `table_fill`, `table_add_rows`, `text_replace`, `annotation_scale` |
 | `civil3d_build` | `wall`, `opening`, `room`, `axes_grid`, `dimension_chain`, `stair`, `frame` |
@@ -100,9 +100,9 @@ civil3d-mcp <-- JSON-RPC/TCP :8080 --> Civil3DMcpPlugin.dll --> Civil 3D 2026 AP
 ### Подложки, листы и утилиты
 
 - **Внешние данные** — `xref_attach` (DWG-ссылка с масштабом и поворотом), `list_xrefs` (статус и путь), `xref_bind` (внедрение ссылки), `image_attach`, `pdf_attach` (PDF-подложка с масштабом и поворотом).
-- **Листы** — `layout_list`, `layout_create`, `layout_copy`, `viewport_create` (положение, размер, `viewCenter`, `scale`, `locked`), `publish_single_pdf` (несколько листов в один PDF через `DsdData` + `Publisher`).
+- **Листы** — `layout_list`, `layout_create`, `layout_copy`, `viewport_create` (положение, размер, `viewCenter`, `scale`, `locked`), `publish_single_pdf` (несколько листов в один PDF через `DsdData` + `Publisher`), `sheets_from_frames` (замкнутые прямоугольники-рамки в модели → листы с видовыми экранами; масштаб `scale` или автоподбор по формату, `onExisting: skip|error`) и `validate_sheet` (нет видового экрана, незаблокированные экраны, пустая полоса под штамп, текст мельче `minTextHeight`).
 - **Печать** — `page_setup` (устройство, формат, единицы, поворот, область печати), `plot_to_pdf` (один лист в PDF), `publish_pdf` (несколько листов, по файлу на лист), `preview_png` (растровый предпросмотр листа или модели через `PublishToWeb PNG.pc3`; если плоттер не установлен — понятная ошибка со списком доступных). `dryRun: true` проверяет настройки через `PlotInfoValidator` без создания файла.
-- **Блоки** — `create_from_objects` (определение из выделенных объектов), `redefine` (переопределение содержимого), `wblock` (запись выделенного в отдельный DWG).
+- **Блоки** — `create_from_objects` (определение из выделенных объектов), `redefine` (переопределение содержимого), `wblock` (запись выделенного в отдельный DWG), `dyn_properties` (параметры динамических блоков: значение, `readOnly`, допустимые значения) и `dyn_set` (изменить параметр по имени; числа, строки и логические значения приводятся к типу параметра).
 - **Свойства и слои** — `match_properties` с образца (цвет, тип линии, вес, масштаб, опционально слой), `linetype_list`/`linetype_load`/`linetype_create` (штриховые и осевые), `layer_isolate`, `layer_show_all`.
 - **Измерения и очистка** — `measure` (длина, площадь, периметр/окружность), `overkill` (удаление дубликатов линий и окружностей), `purge` (неиспользуемые слои, типы линий, стили, блоки), `dxf_out` (экспорт всего чертежа в DXF).
 
@@ -113,13 +113,21 @@ civil3d-mcp <-- JSON-RPC/TCP :8080 --> Civil3DMcpPlugin.dll --> Civil 3D 2026 AP
 - **Спецификация (BOM)** — `bom_from_attributes`: группирует вхождения блоков по имени и значениям тегов (`tags`, иначе все теги), считает количество и сумму `quantityTag`, пишет CSV или XLSX (`path` с расширением `.csv`/`.xlsx`) и при `insertTable: true` вставляет готовую таблицу в точку `x`/`y` (слой `tableLayer`, стиль `style`). Фильтры — `blockName`, `layer`.
 - **Сводка в Excel** — `export_summary_xlsx`: те же колонки, что у `export_summary_csv` (handle, тип, слой, габариты, длина, площадь), но в `.xlsx`.
 - **Стили печати** — `plot_style_list`, `plot_style_set` (CTB/STB на лист).
-- **Обмен** — `import_dxf` (DXF в текущий чертёж через боковую базу и `WblockCloneObjects`, с масштабом, поворотом и смещением), `save_as`, `export_summary_csv` (handle, тип, слой, габариты, длина, площадь).
+- **Обмен** — `import_dxf` (DXF в текущий чертёж через боковую базу и `WblockCloneObjects`, с масштабом, поворотом и смещением), `save_as` (с версией DWG: `current`, `2018`, `2013`, `2010`, `2007`, `2000`; 2004 в AutoCAD 2026 не сохраняется), `export_summary_csv` (handle, тип, слой, габариты, длина, площадь).
 - **Аудит с исправлением** — `audit_fix`: удаляет линии нулевой длины, дубликаты линий и окружностей, возвращает счётчики.
 - **3D-тела** — `section` (сечение плоскостью), `slice` (разрез с сохранением обеих половин), `interference` (пересечение двух тел), `solid_fillet`, `solid_chamfer`, `solid_shell` (рёбра и грани задаются индексами ACIS `edgeIndices`/`faceIndices`, `allEdges`/`allFaces` — все).
 - **Виды и зум** — `view_save`, `view_list`, `view_restore`, `view_3d`, `zoom_extents`, `zoom_window`, `zoom_objects` (через `ViewTableRecord` и `Editor.SetCurrentView`).
 - **Масштаб аннотаций** — `annotation_scale` (устанавливает `Database.Cannoscale`).
 
 Все файловые пути проходят проверку корней `CIVIL3D_FILE_ROOTS` / `CIVIL3D_IMPORT_ROOTS` / `CIVIL3D_EXPORT_ROOTS` и списка расширений.
+
+### Объёмы
+
+- **`volume_surface_create`** — создаёт и сохраняет TIN volume surface по паре `baseSurface`/`comparisonSurface`; имя по умолчанию `<base>_<comparison>_Volume`, можно задать `name`, `style`, `description`; `overwrite: true` пересобирает существующую. Сразу возвращает выемку/насыпь/нетто.
+- **`volume_surface_list`** — все поверхности объёмов в чертеже с объёмами, стилем и описанием (данные, которые показывает «Пульт управления объёмами»).
+- **`volume_surface_delete`** — удаляет поверхность объёмов по имени; `force: true` разрешает удалить обычную поверхность.
+- **`volume_report_table`** — вставляет таблицу объёмов в точку `x`/`y`: по всем/выбранным (`surfaces`) поверхностям или по паре `baseSurface`/`comparisonSurface` (пара считается временной поверхностью и не сохраняется).
+- Ограничение: `VolumeSurfaceProperties` отдаёт объёмы, но не площадь 2D-области, поэтому колонки площади в сводке нет. Сама палитра — UI, управлять ей из API нельзя; MCP воспроизводит её данные.
 
 Не реализовано: `open`/`close` чертежа — в `DocumentCollection`/`Document` нет соответствующих методов. Рёбра и грани для `solid_fillet`/`solid_chamfer`/`solid_shell` задаются индексами ACIS (`edgeIndices`/`faceIndices`), а не точкой: метода выбора ребра по точке в API нет. DWF-подложки не сделаны (только PDF). Горячая перезагрузка плагина (`plugin_reload`) не сделана: для неё нужен вынос команд в отдельную сборку с `AssemblyLoadContext`, иначе загруженную DLL нельзя выгрузить без перезапуска Civil 3D.
 
@@ -153,6 +161,7 @@ civil3d-mcp <-- JSON-RPC/TCP :8080 --> Civil3DMcpPlugin.dll --> Civil 3D 2026 AP
 
 - `erase` принимает не только список `handles`, но и фильтры `filterType`, `filterLayer`, окно `windowX1…windowY2` с `crossing` — можно удалить всё, что попало в область, без перечисления handle.
 - `erase` и `explode` по умолчанию отвечают компактно: количество, первые 10 handle, `truncated`, `firstHandle`/`lastHandle`. Полный список — по `verbose: true`.
+- `select` умеет `textContains`, `minLength`/`maxLength`, `minArea`/`maxArea`; `apply: true` подсвечивает найденное в редакторе (`SetImpliedSelection`), чтобы результат было видно без ручного выбора.
 
 ### Слои
 

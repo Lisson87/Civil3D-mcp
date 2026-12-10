@@ -218,6 +218,10 @@ const canonicalSurfaceInputShape = {
     "create_from_dem",
     "comparison_workflow",
     "drainage_workflow",
+    "volume_surface_create",
+    "volume_surface_list",
+    "volume_surface_delete",
+    "volume_report_table",
   ]),
   name: z.string().optional(),
   x: z.number().optional(),
@@ -253,6 +257,11 @@ const canonicalSurfaceInputShape = {
   rainfallIntensity: z.number().positive().optional(),
   areaUnits: z.enum(["acres", "hectares"]).optional(),
   intensityUnits: z.enum(["in_per_hr", "mm_per_hr"]).optional(),
+  surfaces: z.array(z.string()).optional(),
+  overwrite: z.boolean().optional(),
+  force: z.boolean().optional(),
+  rowHeight: z.number().positive().optional(),
+  columnWidth: z.number().positive().optional(),
 };
 
 const SurfaceListArgsSchema = z.object({
@@ -350,6 +359,40 @@ const SurfaceVolumeByRegionArgsSchema = z.object({
   baseSurface: z.string(),
   comparisonSurface: z.string(),
   boundary: z.array(Point2DSchema).min(3),
+});
+
+const VolumeSurfaceCreateArgs = z.object({
+  action: z.literal("volume_surface_create"),
+  baseSurface: z.string().min(1),
+  comparisonSurface: z.string().min(1),
+  name: z.string().min(1).optional(),
+  style: z.string().min(1).optional(),
+  description: z.string().optional(),
+  overwrite: z.boolean().optional(),
+});
+
+const VolumeSurfaceListArgs = z.object({
+  action: z.literal("volume_surface_list"),
+  limit: z.number().int().min(1).max(500).optional(),
+});
+
+const VolumeSurfaceDeleteArgs = z.object({
+  action: z.literal("volume_surface_delete"),
+  name: z.string().min(1),
+  force: z.boolean().optional(),
+});
+
+const VolumeReportTableArgs = z.object({
+  action: z.literal("volume_report_table"),
+  x: z.number(),
+  y: z.number(),
+  surfaces: z.array(z.string().min(1)).min(1).optional(),
+  baseSurface: z.string().min(1).optional(),
+  comparisonSurface: z.string().min(1).optional(),
+  style: z.string().min(1).optional(),
+  layer: z.string().min(1).optional(),
+  rowHeight: z.number().positive().optional(),
+  columnWidth: z.number().positive().optional(),
 });
 
 const SurfaceAnalyzeSlopeArgsSchema = z.object({
@@ -679,6 +722,74 @@ export const SURFACE_DOMAIN_DEFINITION: DomainToolDefinition = {
           baseSurface: args.baseSurface,
           comparisonSurface: args.comparisonSurface,
           boundary: args.boundary,
+        }),
+      ),
+    },
+    volume_surface_create: {
+      action: "volume_surface_create",
+      inputSchema: VolumeSurfaceCreateArgs,
+      responseSchema: GenericSurfaceResponseSchema,
+      capabilities: ["create", "analyze"],
+      requiresActiveDrawing: true,
+      safeForRetry: false,
+      pluginMethods: ["createVolumeSurface"],
+      execute: async (args) => await withApplicationConnection(
+        async (appClient) => await appClient.sendCommand("createVolumeSurface", {
+          baseSurface: args.baseSurface,
+          comparisonSurface: args.comparisonSurface,
+          name: args.name,
+          style: args.style,
+          description: args.description,
+          overwrite: args.overwrite,
+        }),
+      ),
+    },
+    volume_surface_list: {
+      action: "volume_surface_list",
+      inputSchema: VolumeSurfaceListArgs,
+      responseSchema: GenericSurfaceResponseSchema,
+      capabilities: ["query", "inspect"],
+      requiresActiveDrawing: true,
+      safeForRetry: true,
+      pluginMethods: ["listVolumeSurfaces"],
+      execute: async (args) => await withApplicationConnection(
+        async (appClient) => await appClient.sendCommand("listVolumeSurfaces", { limit: args.limit }),
+      ),
+    },
+    volume_surface_delete: {
+      action: "volume_surface_delete",
+      inputSchema: VolumeSurfaceDeleteArgs,
+      responseSchema: GenericSurfaceResponseSchema,
+      capabilities: ["delete"],
+      requiresActiveDrawing: true,
+      safeForRetry: false,
+      pluginMethods: ["deleteVolumeSurface"],
+      execute: async (args) => await withApplicationConnection(
+        async (appClient) => await appClient.sendCommand("deleteVolumeSurface", {
+          name: args.name,
+          force: args.force,
+        }),
+      ),
+    },
+    volume_report_table: {
+      action: "volume_report_table",
+      inputSchema: VolumeReportTableArgs,
+      responseSchema: GenericSurfaceResponseSchema,
+      capabilities: ["create", "generate"],
+      requiresActiveDrawing: true,
+      safeForRetry: false,
+      pluginMethods: ["buildVolumeReportTable"],
+      execute: async (args) => await withApplicationConnection(
+        async (appClient) => await appClient.sendCommand("buildVolumeReportTable", {
+          x: args.x,
+          y: args.y,
+          surfaces: args.surfaces,
+          baseSurface: args.baseSurface,
+          comparisonSurface: args.comparisonSurface,
+          style: args.style,
+          layer: args.layer,
+          rowHeight: args.rowHeight,
+          columnWidth: args.columnWidth,
         }),
       ),
     },

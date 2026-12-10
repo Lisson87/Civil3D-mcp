@@ -48,7 +48,7 @@ const PlotStyleSetArgs = z.object({
 
 const PlotStyleListArgs = z.object({ action: z.literal("plot_style_list") });
 
-const sheetActionEnum = ["layout_list", "layout_create", "layout_copy", "viewport_create", "page_setup", "plot_to_pdf", "preview_png", "publish_pdf", "publish_single_pdf", "plot_style_set", "plot_style_list"] as const;
+const sheetActionEnum = ["layout_list", "layout_create", "layout_copy", "viewport_create", "page_setup", "plot_to_pdf", "preview_png", "publish_pdf", "sheets_from_frames", "validate_sheet", "publish_single_pdf", "plot_style_set", "plot_style_list"] as const;
 
 const PageSetupArgs = z.object({
   action: z.literal("page_setup"),
@@ -70,6 +70,24 @@ const PlotToPdfArgs = z.object({
   rotationDeg: z.number().optional(),
   overwrite: z.boolean().optional(),
   dryRun: z.boolean().optional(),
+});
+
+const SheetsFromFramesArgs = z.object({
+  action: z.literal("sheets_from_frames"),
+  frameLayer: z.string().min(1).optional(),
+  namePrefix: z.string().min(1).optional(),
+  scale: z.number().positive().optional(),
+  locked: z.boolean().optional(),
+  maxFrames: z.number().int().min(1).max(100).optional(),
+  minArea: z.number().nonnegative().optional(),
+  onExisting: z.enum(["skip", "error"]).optional(),
+});
+
+const ValidateSheetArgs = z.object({
+  action: z.literal("validate_sheet"),
+  layouts: z.array(z.string().min(1)).min(1).optional(),
+  minTextHeight: z.number().nonnegative().optional(),
+  requireViewport: z.boolean().optional(),
 });
 
 const PreviewPngArgs = z.object({
@@ -120,6 +138,12 @@ const sheetInputShape = {
   overwrite: z.boolean().optional(),
   dryRun: z.boolean().optional(),
   styleSheet: z.string().optional(),
+  frameLayer: z.string().optional(),
+  namePrefix: z.string().optional(),
+  maxFrames: z.number().int().min(1).max(100).optional(),
+  minArea: z.number().nonnegative().optional(),
+  onExisting: z.enum(["skip", "error"]).optional(),
+  requireViewport: z.boolean().optional(),
 };
 
 export const SHEET_DOMAIN_DEFINITION: DomainToolDefinition = {
@@ -297,6 +321,40 @@ export const SHEET_DOMAIN_DEFINITION: DomainToolDefinition = {
       pluginMethods: ["listPlotStyles"],
       execute: async () => await withApplicationConnection(async (appClient) =>
         await appClient.sendCommand("listPlotStyles", {})),
+    },
+    sheets_from_frames: {
+      action: "sheets_from_frames",
+      inputSchema: SheetsFromFramesArgs,
+      responseSchema: GenericResponseSchema,
+      capabilities: ["create", "manage"],
+      requiresActiveDrawing: true,
+      safeForRetry: false,
+      pluginMethods: ["sheetsFromFrames"],
+      execute: async (args) => await withApplicationConnection(async (appClient) =>
+        await appClient.sendCommand("sheetsFromFrames", {
+          frameLayer: args.frameLayer,
+          namePrefix: args.namePrefix,
+          scale: args.scale,
+          locked: args.locked,
+          maxFrames: args.maxFrames,
+          minArea: args.minArea,
+          onExisting: args.onExisting,
+        })),
+    },
+    validate_sheet: {
+      action: "validate_sheet",
+      inputSchema: ValidateSheetArgs,
+      responseSchema: GenericResponseSchema,
+      capabilities: ["query", "inspect", "analyze"],
+      requiresActiveDrawing: true,
+      safeForRetry: true,
+      pluginMethods: ["validateSheet"],
+      execute: async (args) => await withApplicationConnection(async (appClient) =>
+        await appClient.sendCommand("validateSheet", {
+          layouts: args.layouts,
+          minTextHeight: args.minTextHeight,
+          requireViewport: args.requireViewport,
+        })),
     },
   },
   exposures: [

@@ -98,6 +98,8 @@ public static class ExchangeCommands
   {
     var rawPath = PluginRuntime.GetRequiredString(parameters, "path");
     var overwrite = PluginRuntime.GetOptionalBool(parameters, "overwrite") ?? false;
+    var versionText = PluginRuntime.GetOptionalString(parameters, "version");
+    var dwgVersion = ParseDwgVersion(versionText);
     var path = FileBoundary.ResolveExportPath(rawPath, overwrite, ".dwg");
 
     return CivilExecution.ExecuteInCommandContextAsync(() =>
@@ -110,13 +112,31 @@ public static class ExchangeCommands
         File.Delete(path);
       }
 
-      doc.Database.SaveAs(path, DwgVersion.Current);
+      doc.Database.SaveAs(path, dwgVersion);
       return Task.FromResult<object?>(new Dictionary<string, object?>
       {
         ["path"] = path,
         ["saved"] = true,
+        ["version"] = versionText ?? "current",
+        ["dwgVersion"] = dwgVersion.ToString(),
       });
     });
+  }
+
+  private static DwgVersion ParseDwgVersion(string? value)
+  {
+    return (value ?? "current").Trim().ToLowerInvariant() switch
+    {
+      "current" => DwgVersion.Current,
+      "2018" => DwgVersion.AC1032,
+      "2013" => DwgVersion.AC1027,
+      "2010" => DwgVersion.AC1024,
+      "2007" => DwgVersion.AC1021,
+      "2000" => DwgVersion.AC1015,
+      _ => throw new JsonRpcDispatchException(
+        "CIVIL3D.INVALID_INPUT",
+        "'version' must be current, 2018, 2013, 2010, 2007 or 2000."),
+    };
   }
 
   public static Task<object?> ExportSummaryCsvAsync(JsonObject? parameters)

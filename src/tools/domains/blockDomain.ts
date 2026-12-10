@@ -70,6 +70,20 @@ const WblockArgs = z.object({
   overwrite: z.boolean().optional(),
 });
 
+const DynPropertiesArgs = z.object({
+  action: z.literal("dyn_properties"),
+  handles: z.array(z.string().min(1)).min(1).optional(),
+  limit: z.number().int().min(1).max(500).optional(),
+  allowedValues: z.boolean().optional(),
+});
+
+const DynSetArgs = z.object({
+  action: z.literal("dyn_set"),
+  handle: z.string().min(1),
+  name: z.string().min(1),
+  value: z.union([z.string(), z.number(), z.boolean()]),
+});
+
 export const BLOCK_DOMAIN_DEFINITION: DomainToolDefinition = {
   domain: "block",
   actions: {
@@ -200,6 +214,36 @@ export const BLOCK_DOMAIN_DEFINITION: DomainToolDefinition = {
           overwrite: args.overwrite,
         })),
     },
+    dyn_properties: {
+      action: "dyn_properties",
+      inputSchema: DynPropertiesArgs,
+      responseSchema: GenericResponseSchema,
+      capabilities: ["query", "inspect"],
+      requiresActiveDrawing: true,
+      safeForRetry: true,
+      pluginMethods: ["dynamicBlockProperties"],
+      execute: async (args) => await withApplicationConnection(async (appClient) =>
+        await appClient.sendCommand("dynamicBlockProperties", {
+          handles: args.handles,
+          limit: args.limit,
+          allowedValues: args.allowedValues,
+        })),
+    },
+    dyn_set: {
+      action: "dyn_set",
+      inputSchema: DynSetArgs,
+      responseSchema: GenericResponseSchema,
+      capabilities: ["edit"],
+      requiresActiveDrawing: true,
+      safeForRetry: false,
+      pluginMethods: ["setDynamicBlockProperty"],
+      execute: async (args) => await withApplicationConnection(async (appClient) =>
+        await appClient.sendCommand("setDynamicBlockProperty", {
+          handle: args.handle,
+          name: args.name,
+          value: args.value,
+        })),
+    },
   },
   exposures: [
     {
@@ -207,7 +251,7 @@ export const BLOCK_DOMAIN_DEFINITION: DomainToolDefinition = {
       displayName: "Civil 3D Block",
       description: "Lists block definitions, inserts block references, explodes them and reads or edits their attributes.",
       inputShape: {
-        action: z.enum(["list", "insert", "explode", "attributes", "set_attribute", "create_from_objects", "redefine", "wblock"]),
+        action: z.enum(["list", "insert", "explode", "attributes", "set_attribute", "create_from_objects", "redefine", "wblock", "dyn_properties", "dyn_set"]),
         name: z.string().optional(),
         handles: z.array(z.string()).optional(),
         baseX: z.number().optional(),
@@ -228,9 +272,11 @@ export const BLOCK_DOMAIN_DEFINITION: DomainToolDefinition = {
         eraseSource: z.boolean().optional(),
         verbose: z.boolean().optional(),
         tag: z.string().optional(),
-        value: z.string().optional(),
+        limit: z.number().int().min(1).max(500).optional(),
+        allowedValues: z.boolean().optional(),
+        value: z.union([z.string(), z.number(), z.boolean()]).optional(),
       },
-      supportedActions: ["list", "insert", "explode", "attributes", "set_attribute", "create_from_objects", "redefine", "wblock"],
+      supportedActions: ["list", "insert", "explode", "attributes", "set_attribute", "create_from_objects", "redefine", "wblock", "dyn_properties", "dyn_set"],
       resolveAction: (rawArgs) => ({ action: String(rawArgs.action ?? ""), args: rawArgs }),
     },
   ],

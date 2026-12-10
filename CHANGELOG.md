@@ -1,5 +1,35 @@
 # Changelog
 
+## Fork build 3 - 2026-12-10
+
+### Volume surfaces
+
+- `civil3d_surface`: `volume_surface_create` creates and keeps a TIN volume
+  surface (base/comparison, name, style, description, `overwrite`), returning
+  cut/fill/net right away.
+- `volume_surface_list` reports every volume surface with its volumes, style
+  and description - the same data the Volume Dashboard shows.
+- `volume_surface_delete` removes a volume surface by name (`force` allows a
+  plain surface).
+- `volume_report_table` inserts a volume summary table at `x`/`y`, either from
+  existing volume surfaces or from an ad-hoc base/comparison pair that is not
+  persisted.
+- Limitation: `VolumeSurfaceProperties` exposes volumes but no 2D area, so the
+  summary has no area column; the dashboard palette itself is UI-only.
+
+## Fork build 2 - 2026-12-08
+
+### New actions
+
+- `civil3d_sheet`: `sheets_from_frames` turns closed polyline frames in model
+  space into layouts with scaled viewports; `validate_sheet` reports missing or
+  unlocked viewports, empty paper-space text and text below a minimum height.
+- `civil3d_block`: `dyn_properties` and `dyn_set` read and write dynamic block
+  properties (values are converted to the parameter's own type).
+- `civil3d_selection select`: added `textContains`, `minLength`/`maxLength`,
+  `minArea`/`maxArea` filters and `apply` to highlight the result in the editor.
+- `save_as` accepts `version` (current, 2018, 2013, 2010, 2007, 2000).
+
 ## Fork build - 2026-12-08
 
 ### New actions
