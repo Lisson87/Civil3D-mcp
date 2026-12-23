@@ -83,11 +83,6 @@ public static class LookupUtils
 
   public static ObjectId GetProfileViewBandSetId(CivilDocument civilDoc, Transaction transaction, string? bandSetName)
   {
-    if (string.IsNullOrWhiteSpace(bandSetName))
-    {
-      return ObjectId.Null;
-    }
-
     var labelSetStyles = civilDoc.Styles.LabelSetStyles;
     var bandSetStyles = CivilObjectUtils.GetPropertyValue<object>(labelSetStyles, "ProfileViewBandSetStyles");
     return bandSetStyles != null

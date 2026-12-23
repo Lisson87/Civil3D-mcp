@@ -228,44 +228,54 @@ public static class ProfileEditCommands
     var profileViewName = PluginRuntime.GetRequiredString(parameters, "profileViewName");
     var insertX = PluginRuntime.GetRequiredDouble(parameters, "insertX");
     var insertY = PluginRuntime.GetRequiredDouble(parameters, "insertY");
+    var styleName = PluginRuntime.GetOptionalString(parameters, "style");
+    var bandSetName = PluginRuntime.GetOptionalString(parameters, "bandSet");
 
     return CivilExecution.WriteAsync<object?>((doc, civilDoc, database, transaction) =>
     {
       var alignment = CivilObjectUtils.FindAlignmentByName(civilDoc, transaction, alignmentName);
+
+      // A profile view displays the alignment's profile; require it to exist.
+      if (!alignment.GetProfileIds().Cast<ObjectId>().Any())
+      {
+        throw new JsonRpcDispatchException(
+          "CIVIL3D.INVALID_INPUT",
+          $"Alignment '{alignmentName}' has no profiles; create a profile before creating a profile view.");
+      }
+
+      var styleId = LookupUtils.GetProfileViewStyleId(civilDoc, transaction, styleName);
+      var bandSetId = LookupUtils.GetProfileViewBandSetId(civilDoc, transaction, bandSetName);
+
+      if (styleId == ObjectId.Null || bandSetId == ObjectId.Null)
+      {
+        throw new JsonRpcDispatchException(
+          "CIVIL3D.INVALID_INPUT",
+          "Civil 3D has no profile view style/band set available; create a profile view style first or supply one by name.");
+      }
+
       var insertionPoint = new Point3d(insertX, insertY, 0);
 
-      var blockTable = CivilObjectUtils.GetRequiredObject<BlockTable>(
-        transaction, database.BlockTableId, OpenMode.ForRead);
-      var modelSpace = CivilObjectUtils.GetRequiredObject<BlockTableRecord>(
-        transaction, blockTable[BlockTableRecord.ModelSpace], OpenMode.ForWrite);
+      // Documented 5-arg overload (Civil 3D 2026):
+      // Create(alignmentId, insertPosition, profileViewName, bandSetId, styleId).
+      // Both band set and style are required, non-null.
+      var profileViewId = ProfileView.Create(
+        alignment.ObjectId,
+        insertionPoint,
+        profileViewName,
+        bandSetId,
+        styleId);
 
-      var styleId = LookupUtils.GetProfileViewStyleId(
-        civilDoc, transaction, PluginRuntime.GetOptionalString(parameters, "style"));
-      var bandSetId = LookupUtils.GetProfileViewBandSetId(
-        civilDoc, transaction, PluginRuntime.GetOptionalString(parameters, "bandSet"));
-
-      // ProfileView.Create(profileViewName, alignmentId, styleId, insertionPoint)
-      // or ProfileView.Create(profileViewName, alignmentId, insertionPoint, styleId, bandSetId)
-      var profileViewType = typeof(ProfileView);
-      var pvId = (ObjectId?)(
-        CivilObjectUtils.InvokeStaticMethod(profileViewType, "Create",
-          profileViewName, alignment.ObjectId, insertionPoint, styleId, bandSetId)
-        ?? CivilObjectUtils.InvokeStaticMethod(profileViewType, "Create",
-          profileViewName, alignment.ObjectId, styleId, insertionPoint)
-        ?? CivilObjectUtils.InvokeStaticMethod(profileViewType, "Create",
-          profileViewName, alignment.ObjectId, insertionPoint));
-
-      if (pvId == null || pvId.Value.IsNull)
+      if (profileViewId == ObjectId.Null)
       {
         throw new JsonRpcDispatchException(
           "CIVIL3D.TRANSACTION_FAILED",
-          "ProfileView.Create returned null — this Civil 3D version may require a different API signature.");
+          "ProfileView.Create returned a null ObjectId.");
       }
 
       var profileView = CivilObjectUtils.GetRequiredObject<ProfileView>(
-        transaction, pvId.Value, OpenMode.ForRead);
+        transaction, profileViewId, OpenMode.ForRead);
 
-      return new Dictionary<string, object?>
+      var result = new Dictionary<string, object?>
       {
         ["profileViewName"] = profileView.Name,
         ["handle"] = CivilObjectUtils.GetHandle(profileView),
@@ -273,6 +283,103 @@ public static class ProfileEditCommands
         ["insertX"] = insertX,
         ["insertY"] = insertY,
         ["success"] = true,
+      };
+
+      try
+      {
+        var extents = profileView.GeometricExtents;
+        result["extents"] = new Dictionary<string, object?>
+        {
+          ["minX"] = extents.MinPoint.X,
+          ["minY"] = extents.MinPoint.Y,
+          ["maxX"] = extents.MaxPoint.X,
+          ["maxY"] = extents.MaxPoint.Y,
+        };
+      }
+      catch
+      {
+        // Some annotation objects report no extents; omit the field then.
+      }
+
+      return result;
+    });
+  }
+
+  // ─── profileViewList ─────────────────────────────────────────────────────
+
+  public static Task<object?> ProfileViewListAsync(JsonObject? parameters)
+  {
+    var limit = PluginRuntime.GetOptionalInt(parameters, "limit") ?? 200;
+    if (limit < 1) limit = 1;
+    if (limit > 1000) limit = 1000;
+
+    return CivilExecution.ReadAsync<object?>((doc, civilDoc, database, transaction) =>
+    {
+      var blockTable = CivilObjectUtils.GetRequiredObject<BlockTable>(
+        transaction, database.BlockTableId, OpenMode.ForRead);
+      var modelSpace = CivilObjectUtils.GetRequiredObject<BlockTableRecord>(
+        transaction, blockTable[BlockTableRecord.ModelSpace], OpenMode.ForRead);
+
+      var views = new List<Dictionary<string, object?>>();
+      var total = 0;
+      foreach (ObjectId objectId in modelSpace)
+      {
+        if (transaction.GetObject(objectId, OpenMode.ForRead) is not ProfileView profileView)
+        {
+          continue;
+        }
+
+        total++;
+        if (views.Count >= limit)
+        {
+          continue;
+        }
+
+        var info = new Dictionary<string, object?>
+        {
+          ["name"] = profileView.Name,
+          ["handle"] = CivilObjectUtils.GetHandle(profileView),
+          ["layer"] = profileView.Layer,
+        };
+
+        try
+        {
+          var alignmentId = CivilObjectUtils.GetPropertyValue<ObjectId>(profileView, "AlignmentId");
+          if (!alignmentId.IsNull)
+          {
+            var alignment = CivilObjectUtils.GetRequiredObject<Alignment>(
+              transaction, alignmentId, OpenMode.ForRead);
+            info["alignmentName"] = alignment.Name;
+          }
+        }
+        catch
+        {
+          // Property availability varies between releases; omit when unavailable.
+        }
+
+        try
+        {
+          var extents = profileView.GeometricExtents;
+          info["extents"] = new Dictionary<string, object?>
+          {
+            ["minX"] = extents.MinPoint.X,
+            ["minY"] = extents.MinPoint.Y,
+            ["maxX"] = extents.MaxPoint.X,
+            ["maxY"] = extents.MaxPoint.Y,
+          };
+        }
+        catch
+        {
+        }
+
+        views.Add(info);
+      }
+
+      return new Dictionary<string, object?>
+      {
+        ["totalCount"] = total,
+        ["returnedCount"] = views.Count,
+        ["profileViews"] = views,
       };
     });
   }

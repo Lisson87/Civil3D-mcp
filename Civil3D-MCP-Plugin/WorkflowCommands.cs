@@ -579,6 +579,173 @@ public static class WorkflowCommands
       });
   }
 
+  public static async Task<object?> ProfileViewCycleWorkflowAsync(JsonObject? parameters)
+  {
+    var surfaceName = PluginRuntime.GetRequiredString(parameters, "surfaceName");
+    var traces = ParseArrayOfObjects(parameters, "traces");
+    var featureLineNames = ParseStringArray(parameters, "featureLines");
+    var createProfileIfMissing = PluginRuntime.GetOptionalBool(parameters, "createProfileIfMissing") ?? true;
+    var styleName = PluginRuntime.GetOptionalString(parameters, "style");
+    var bandSetName = PluginRuntime.GetOptionalString(parameters, "bandSet");
+    var layerName = PluginRuntime.GetOptionalString(parameters, "layer");
+    var labelSetName = PluginRuntime.GetOptionalString(parameters, "labelSet");
+    var profileStyleName = PluginRuntime.GetOptionalString(parameters, "profileStyle");
+
+    if (traces.Count == 0 && featureLineNames.Count == 0)
+    {
+      throw new JsonRpcDispatchException(
+        "CIVIL3D.INVALID_INPUT",
+        "Provide a non-empty 'traces' array (alignments) and/or a 'featureLines' array.");
+    }
+
+    var steps = new List<Dictionary<string, object?>>();
+    var warnings = new List<string>();
+    var profilesOutput = new List<Dictionary<string, object?>>();
+    var viewsOutput = new List<Dictionary<string, object?>>();
+    var featureLinesOutput = new List<Dictionary<string, object?>>();
+
+    foreach (var trace in traces)
+    {
+      var alignmentName = trace["alignmentName"]?.GetValue<string>();
+      var insertX = trace["insertX"]?.GetValue<double>();
+      var insertY = trace["insertY"]?.GetValue<double>();
+      var profileName = trace["profileName"]?.GetValue<string>() ?? $"EG_{alignmentName}";
+      var viewName = trace["viewName"]?.GetValue<string>() ?? $"{profileName}_view";
+
+      if (string.IsNullOrWhiteSpace(alignmentName) || insertX is null || insertY is null)
+      {
+        warnings.Add("Trace skipped: each trace must provide alignmentName, insertX and insertY.");
+        steps.Add(WorkflowStep("Validate trace", "profile.view_cycle", "skipped"));
+        continue;
+      }
+
+      try
+      {
+        var listResult = await RequireDictionary(
+          ProfileCommands.ListProfilesAsync(new JsonObject { ["alignmentName"] = alignmentName }),
+          "listProfiles");
+        var profilesValue = listResult["profiles"] as System.Collections.IEnumerable;
+        var existingProfileNames = profilesValue == null
+          ? new List<string>()
+          : profilesValue
+              .OfType<Dictionary<string, object?>>()
+              .Select(p => p["name"]?.ToString())
+              .OfType<string>()
+              .Where(n => !string.IsNullOrWhiteSpace(n))
+              .ToList();
+
+        if (existingProfileNames.Any(n => string.Equals(n, profileName, StringComparison.OrdinalIgnoreCase)))
+        {
+          steps.Add(WorkflowStep($"Ensure profile '{profileName}' on '{alignmentName}'", "profile.create_from_surface", "skipped",
+            new Dictionary<string, object?> { ["reason"] = "already exists" }));
+        }
+        else if (createProfileIfMissing)
+        {
+          var createResult = await RequireDictionary(
+            ProfileCommands.CreateProfileFromSurfaceAsync(new JsonObject
+            {
+              ["alignmentName"] = alignmentName,
+              ["profileName"] = profileName,
+              ["surfaceName"] = surfaceName,
+              ["layer"] = layerName,
+              ["style"] = profileStyleName ?? styleName,
+              ["labelSet"] = labelSetName,
+            }),
+            "createProfileFromSurface");
+          steps.Add(WorkflowStep($"Create profile '{profileName}' on '{alignmentName}'", "profile.create_from_surface", "completed", createResult));
+        }
+        else
+        {
+          warnings.Add($"Profile '{profileName}' is missing on '{alignmentName}' and createProfileIfMissing is disabled; skipping view creation.");
+          steps.Add(WorkflowStep($"Ensure profile '{profileName}' on '{alignmentName}'", "profile.create_from_surface", "skipped",
+            new Dictionary<string, object?> { ["reason"] = "createProfileIfMissing is disabled" }));
+          continue;
+        }
+
+        var viewResult = await RequireDictionary(
+          ProfileEditCommands.ProfileViewCreateAsync(new JsonObject
+          {
+            ["alignmentName"] = alignmentName,
+            ["profileViewName"] = viewName,
+            ["insertX"] = insertX.Value,
+            ["insertY"] = insertY.Value,
+            ["style"] = styleName,
+            ["bandSet"] = bandSetName,
+          }),
+          "profileViewCreate");
+        steps.Add(WorkflowStep($"Create profile view '{viewName}'", "profile.view_create", "completed", viewResult));
+
+        profilesOutput.Add(new Dictionary<string, object?>
+        {
+          ["alignmentName"] = alignmentName,
+          ["profileName"] = profileName,
+          ["surfaceName"] = surfaceName,
+        });
+        viewsOutput.Add(new Dictionary<string, object?>
+        {
+          ["alignmentName"] = alignmentName,
+          ["viewName"] = viewName,
+          ["handle"] = viewResult["handle"],
+          ["insertX"] = insertX.Value,
+          ["insertY"] = insertY.Value,
+          ["extents"] = viewResult["extents"],
+        });
+      }
+      catch (Exception exception)
+      {
+        warnings.Add($"Trace '{alignmentName}' failed: {exception.Message}");
+        steps.Add(WorkflowStep($"Trace '{alignmentName}'", "profile.view_cycle", "skipped",
+          new Dictionary<string, object?> { ["error"] = exception.Message }));
+      }
+    }
+
+    foreach (var featureLineName in featureLineNames)
+    {
+      try
+      {
+        await RequireDictionary(
+          GradingCommands.GetFeatureLineAsync(new JsonObject { ["name"] = featureLineName }),
+          "getFeatureLine");
+        featureLinesOutput.Add(new Dictionary<string, object?>
+        {
+          ["featureLineName"] = featureLineName,
+          ["status"] = "skipped",
+          ["reason"] = "Standalone feature lines cannot be used to create surface profiles (Profile.CreateFromFeatureLine requires a CorridorFeatureLine, not a standalone FeatureLine). Create an alignment first, or use corridor feature lines.",
+        });
+        warnings.Add($"Feature line '{featureLineName}' was skipped: standalone feature lines cannot create surface profiles.");
+        steps.Add(WorkflowStep($"Feature line '{featureLineName}'", "profile.view_cycle", "skipped"));
+      }
+      catch (Exception exception)
+      {
+        featureLinesOutput.Add(new Dictionary<string, object?>
+        {
+          ["featureLineName"] = featureLineName,
+          ["status"] = "failed",
+          ["reason"] = exception.Message,
+        });
+        warnings.Add($"Feature line '{featureLineName}' failed: {exception.Message}");
+        steps.Add(WorkflowStep($"Feature line '{featureLineName}'", "profile.view_cycle", "skipped",
+          new Dictionary<string, object?> { ["error"] = exception.Message }));
+      }
+    }
+
+    var summary = viewsOutput.Count > 0
+      ? $"Created {viewsOutput.Count} profile view(s) for {viewsOutput.Select(v => v["alignmentName"]?.ToString()).Distinct().Count()} trace(s)."
+      : $"No profile views created; {featureLinesOutput.Count} feature line(s) skipped.";
+
+    return WorkflowResult(
+      "profile_view_cycle",
+      summary,
+      steps,
+      new Dictionary<string, object?>
+      {
+        ["profiles"] = profilesOutput,
+        ["views"] = viewsOutput,
+        ["featureLines"] = featureLinesOutput,
+      },
+      warnings);
+  }
+
   private static async Task<Dictionary<string, object?>> RequireDictionary(Task<object?> task, string context)
   {
     var value = await task;
@@ -624,6 +791,18 @@ public static class WorkflowCommands
     }
 
     return step;
+  }
+
+  private static List<JsonObject> ParseArrayOfObjects(JsonObject? parameters, string name)
+  {
+    if (PluginRuntime.GetParameter(parameters, name) is not JsonArray array)
+    {
+      return new List<JsonObject>();
+    }
+
+    return array
+      .OfType<JsonObject>()
+      .ToList();
   }
 
   private static List<string> ParseStringArray(JsonObject? parameters, string name)
