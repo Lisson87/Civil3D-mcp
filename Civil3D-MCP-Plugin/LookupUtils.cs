@@ -75,19 +75,12 @@ public static class LookupUtils
 
   public static ObjectId GetProfileViewStyleId(CivilDocument civilDoc, Transaction transaction, string? styleName)
   {
-    var styles = CivilObjectUtils.GetPropertyValue<object>(civilDoc.Styles, "ProfileViewStyles");
-    return styles != null
-      ? GetStyleId(styles, transaction, styleName)
-      : ObjectId.Null;
+    return GetStyleId(civilDoc.Styles.ProfileViewStyles, transaction, styleName);
   }
 
   public static ObjectId GetProfileViewBandSetId(CivilDocument civilDoc, Transaction transaction, string? bandSetName)
   {
-    var labelSetStyles = civilDoc.Styles.LabelSetStyles;
-    var bandSetStyles = CivilObjectUtils.GetPropertyValue<object>(labelSetStyles, "ProfileViewBandSetStyles");
-    return bandSetStyles != null
-      ? GetStyleId(bandSetStyles, transaction, bandSetName)
-      : ObjectId.Null;
+    return GetStyleId(civilDoc.Styles.ProfileViewBandSetStyles, transaction, bandSetName);
   }
 
   public static ObjectId GetParcelStyleId(CivilDocument civilDoc, Transaction transaction, string? styleName)
