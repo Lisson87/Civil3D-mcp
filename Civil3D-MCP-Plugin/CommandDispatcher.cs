@@ -225,6 +225,7 @@ public static class CommandDispatcher
       "createLayoutProfile" => ProfileCommands.CreateLayoutProfileAsync(parameters),
       "deleteProfile" => ProfileCommands.DeleteProfileAsync(parameters),
       "listProfileViews" => ProfileEditCommands.ProfileViewListAsync(parameters),
+      "readFeatureLine" => GradingCommands.ReadFeatureLineAsync(parameters),
       "listSurfaces" => SurfaceCommands.ListSurfacesAsync(),
       "getSurface" => SurfaceCommands.GetSurfaceAsync(parameters),
       "getSurfaceElevation" => SurfaceCommands.GetSurfaceElevationAsync(parameters),

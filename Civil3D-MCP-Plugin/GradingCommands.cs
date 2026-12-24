@@ -363,6 +363,50 @@ public static class GradingCommands
   }
 
   // -------------------------------------------------------------------------
+  // readFeatureLine — fast vertex read by handle (no model-space scan)
+  // -------------------------------------------------------------------------
+
+  public static Task<object?> ReadFeatureLineAsync(JsonObject? parameters)
+  {
+    var handleText = PluginRuntime.GetRequiredString(parameters, "handle");
+
+    return CivilExecution.ReadAsync<object?>((doc, civilDoc, database, transaction) =>
+    {
+      var objectId = ResolveObjectId(database, handleText);
+      var featureLine = transaction.GetObject(objectId, OpenMode.ForRead);
+      if (featureLine is not Autodesk.Civil.DatabaseServices.FeatureLine typedFeatureLine)
+      {
+        throw new JsonRpcDispatchException(
+          "CIVIL3D.INVALID_INPUT",
+          $"Handle '{handleText}' does not reference a feature line.");
+      }
+
+      var vertices = GetFeatureLineVertices(typedFeatureLine);
+      return new Dictionary<string, object?>
+      {
+        ["name"] = CivilObjectUtils.GetName(featureLine) ?? string.Empty,
+        ["handle"] = CivilObjectUtils.GetHandle(featureLine),
+        ["layer"] = CivilObjectUtils.GetStringProperty(featureLine, "Layer"),
+        ["vertexCount"] = vertices.Count,
+        ["vertices"] = vertices.Select(ToPointData).ToList(),
+      };
+    });
+  }
+
+  private static ObjectId ResolveObjectId(Database database, string handleText)
+  {
+    if (!long.TryParse(handleText, System.Globalization.NumberStyles.HexNumber,
+          System.Globalization.CultureInfo.InvariantCulture, out var handleValue))
+    {
+      throw new JsonRpcDispatchException(
+        "CIVIL3D.INVALID_INPUT",
+        $"Handle '{handleText}' is not a valid hex handle.");
+    }
+
+    return database.GetObjectId(false, new Handle(handleValue), 0);
+  }
+
+  // -------------------------------------------------------------------------
   // exportFeatureLineAsPolyline
   // -------------------------------------------------------------------------
 

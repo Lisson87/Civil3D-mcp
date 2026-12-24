@@ -10,8 +10,36 @@ public static class EntityCommands
 {
   public static Task<object?> ListEntitiesAsync(JsonObject? parameters)
   {
-    var typeFilter = PluginRuntime.GetOptionalString(parameters, "type");
-    var layerFilter = PluginRuntime.GetOptionalString(parameters, "layer");
+    // "filterType"/"filterLayer" are the advertised MCP parameter names; keep the
+    // older "type"/"layer" spellings working as aliases.
+    var typeFilter = PluginRuntime.GetOptionalString(parameters, "type")
+      ?? PluginRuntime.GetOptionalString(parameters, "filterType");
+    var layerFilter = PluginRuntime.GetOptionalString(parameters, "layer")
+      ?? PluginRuntime.GetOptionalString(parameters, "filterLayer");
+    var windowX1 = PluginRuntime.GetOptionalDouble(parameters, "windowX1");
+    var windowY1 = PluginRuntime.GetOptionalDouble(parameters, "windowY1");
+    var windowX2 = PluginRuntime.GetOptionalDouble(parameters, "windowX2");
+    var windowY2 = PluginRuntime.GetOptionalDouble(parameters, "windowY2");
+    var hasWindow = windowX1.HasValue || windowY1.HasValue || windowX2.HasValue || windowY2.HasValue;
+    if (hasWindow && !(windowX1.HasValue && windowY1.HasValue && windowX2.HasValue && windowY2.HasValue))
+    {
+      throw new JsonRpcDispatchException(
+        "CIVIL3D.INVALID_INPUT",
+        "listEntities window filters require windowX1, windowY1, windowX2 and windowY2 together.");
+    }
+
+    var winMinX = 0.0;
+    var winMaxX = 0.0;
+    var winMinY = 0.0;
+    var winMaxY = 0.0;
+    if (hasWindow)
+    {
+      winMinX = Math.Min(windowX1!.Value, windowX2!.Value);
+      winMaxX = Math.Max(windowX1.Value, windowX2.Value);
+      winMinY = Math.Min(windowY1!.Value, windowY2!.Value);
+      winMaxY = Math.Max(windowY1.Value, windowY2.Value);
+    }
+
     var limit = PluginRuntime.GetOptionalInt(parameters, "limit") ?? 200;
     if (limit < 1) limit = 1;
     if (limit > 1000) limit = 1000;
@@ -54,6 +82,27 @@ public static class EntityCommands
             !string.Equals(entity.Layer, layerFilter, StringComparison.OrdinalIgnoreCase))
         {
           continue;
+        }
+
+        if (hasWindow)
+        {
+          Extents3d extents;
+          try
+          {
+            extents = entity.GeometricExtents;
+          }
+          catch
+          {
+            continue;
+          }
+
+          var overlapsWindow =
+            extents.MaxPoint.X >= winMinX && extents.MinPoint.X <= winMaxX &&
+            extents.MaxPoint.Y >= winMinY && extents.MinPoint.Y <= winMaxY;
+          if (!overlapsWindow)
+          {
+            continue;
+          }
         }
 
         total++;

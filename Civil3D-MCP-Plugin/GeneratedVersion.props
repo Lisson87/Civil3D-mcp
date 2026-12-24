@@ -1,9 +1,9 @@
 <Project>
-  <!-- Generated from package.json by scripts/sync-version.mjs. -->
+  <!-- Generated from package.json by scripts/sync-version.mjs. Locally bumped for side-by-side NETLOAD (v4 fast feature-line reads). -->
   <PropertyGroup>
-    <Version>1.2.1</Version>
-    <AssemblyVersion>1.2.1.0</AssemblyVersion>
-    <FileVersion>1.2.1.0</FileVersion>
-    <InformationalVersion>1.2.1</InformationalVersion>
+    <Version>1.2.2</Version>
+    <AssemblyVersion>1.2.2.0</AssemblyVersion>
+    <FileVersion>1.2.2.0</FileVersion>
+    <InformationalVersion>1.2.2</InformationalVersion>
   </PropertyGroup>
 </Project>

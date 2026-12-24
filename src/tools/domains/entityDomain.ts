@@ -61,6 +61,12 @@ export const ENTITY_DOMAIN_DEFINITION: DomainToolDefinition = {
         await appClient.sendCommand("listEntities", {
           type: args.type,
           layer: args.layer,
+          filterType: args.filterType,
+          filterLayer: args.filterLayer,
+          windowX1: args.windowX1,
+          windowY1: args.windowY1,
+          windowX2: args.windowX2,
+          windowY2: args.windowY2,
           limit: args.limit,
         })),
     },
